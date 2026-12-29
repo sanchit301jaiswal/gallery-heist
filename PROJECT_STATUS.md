@@ -28,8 +28,10 @@ character is generated in code at runtime.
 | Graphics presets LOW/MEDIUM/HIGH | **working** — shadows, env map, dome, dust, pixel ratio |
 | Procedural audio | **working** — ambient drone, footsteps, shutter, alerts |
 | Automated browser multiplayer test | **working** — two Chrome processes + a node bot, 10/10 checks |
+| Production build (single process) | **working** — e2e passes against dist on :3001 |
+| Static host-authoritative build (PeerJS) | **working** — 5/5, two browsers, no server |
 | Deployment | **not done** — no host login available to this agent |
-| PeerJS host-authoritative transport (static build) | **not started** — the seam exists, see ARCHITECTURE.md |
+
 
 ## How to run
 
@@ -44,6 +46,14 @@ Production build, single process:
 ```bash
 npm run build
 npm start            # serves dist/ and socket.io on :3001
+```
+
+Static build with no server at all (GitHub Pages target) — the room host's browser is the
+authority and guests connect over PeerJS:
+
+```bash
+npm run build:static
+# serve dist/ from anywhere static, e.g. npx serve dist
 ```
 
 ## Tests

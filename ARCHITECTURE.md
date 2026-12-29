@@ -60,7 +60,8 @@ for this scale and keeps the client logic trivial.
 sendInput, sendAction, and an `on()` subscription for `joined | state | me | events | err |
 status`. Nothing above it knows Socket.IO exists.
 
-For the public static build, add `src/net/peerTransport.ts`:
+The public static build uses `src/net/peerTransport.ts` (built, tested, 5/5 — see
+TEST_RESULTS.md). It works like this:
 
 - The room host's browser becomes the authority. It imports `Room` from `server/game.js`
   directly (it is browser-safe) and runs the same 50 ms tick with `setInterval`.
@@ -68,10 +69,13 @@ For the public static build, add `src/net/peerTransport.ts`:
   `new Peer('GH-' + code)` and the host answers on its own connection.
 - Host → guests: broadcast the same `state` / `events` messages over data connections.
 - Guests → host: the same `input` / `act` messages.
-- `getTransport()` returns the peer transport when `import.meta.env.VITE_STATIC_BUILD` is
-  set, so no other file changes.
+- `getTransport()` returns the peer transport when `import.meta.env.VITE_STATIC_BUILD` is set
+  (or `?static=1` in the URL), so no other file changes.
+- Peer ids are `ggh-<CODE>`, so a guest joins by dialling the host's peer id derived from the
+  room code. The host answers on one data channel per guest and fans the same messages out.
 
-The only real work is the host's fan-out and handling host departure (the match ends).
+Known limit: if the host closes the tab the match ends. That is acceptable for this build and
+should be stated in the UI, not hidden.
 
 ## Rendering notes
 

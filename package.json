@@ -10,11 +10,13 @@
     "preview": "vite preview",
     "start": "node server/index.js",
     "bot": "node scripts/bot.mjs",
-    "shot": "node scripts/shot.mjs"
+    "shot": "node scripts/shot.mjs",
+    "build:static": "VITE_STATIC_BUILD=1 vite build"
   },
   "dependencies": {
     "@react-three/fiber": "^8.15.19",
     "express": "^5.3.0",
+    "peerjs": "^1.5.4",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "socket.io": "^4.8.4",

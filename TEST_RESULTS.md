@@ -39,6 +39,43 @@ Console: no page errors on either client; the only console error is a 404 for th
 Screenshots from that run: `02-lobby`, `03-lobby-two-players`, `04-game-start`,
 `05-a-walked`, `06-b-walked` (in /downloads/shots).
 
+## 2b. Production build — same e2e against `dist`
+
+`npm run build` then `node server/index.js` (serves dist + socket.io on :3001), e2e pointed at
+http://127.0.0.1:3001: **10/10 checks passed, zero console errors.**
+
+```
+PASS  match started  — playing
+PASS  client A walks (server position moved)  — 7.90m keys=w
+PASS  client B receives A's position  — {"x":2.4,"z":5.6}
+PASS  client A receives B's position  — {"x":2.4,"z":-20.32}
+PASS  canvas has a live webgl context
+--- console errors --- none
+```
+
+This is how the Express 5 crash was found: `app.get('*')` throws at startup once dist/ exists,
+so the deployed server would have died on boot. Fixed with a fallback middleware.
+
+## 2c. Static / host-authoritative build — `node scripts/peer-test.mjs`
+
+No server running at all, two separate Chrome processes, `?static=1` selects the PeerJS
+transport, the host tab runs the Room class. **5/5 checks passed.**
+
+```
+PASS  host tab creates a room without a server  — HBT4JR
+PASS  guest joins the host room over PeerJS  — {"n":2}
+PASS  match starts with the host as authority  — playing
+PASS  guest moves and the host simulates it  — 6.36m
+PASS  host sees the guest at the same place  — {"x":6.4,"z":-20.96}
+```
+
+This used PeerJS's public broker and real WebRTC data channels between two browser processes.
+
+## 2d. Thief interaction through the real UI — `node scripts/ui-loop.mjs`
+
+**3/3.** Walked the character to a painting, the HUD prompt appeared, holding E completed the
+action, inventory went to 1 photograph, suspicion to 16, toast "Photograph secured".
+
 ## 3. Visual checks
 
 Screenshots were inspected, not just captured. This is how the following were found and

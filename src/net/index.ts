@@ -1,5 +1,6 @@
 import type { Transport } from './types'
 import { SocketTransport } from './socketTransport'
+import { PeerTransport } from './peerTransport'
 
 let active: Transport | null = null
 
@@ -9,8 +10,14 @@ let active: Transport | null = null
  */
 export function getTransport(): Transport {
   if (!active) {
-    const url = (import.meta as any).env?.VITE_SERVER_URL as string | undefined
-    active = new SocketTransport(url || undefined)
+    const env = (import.meta as any).env || {}
+    const wantsStatic = env.VITE_STATIC_BUILD === '1' ||
+      (typeof location !== 'undefined' && /[?&]static=1/.test(location.search))
+    if (wantsStatic) {
+      active = new PeerTransport()
+    } else {
+      active = new SocketTransport(env.VITE_SERVER_URL || undefined)
+    }
   }
   return active
 }
