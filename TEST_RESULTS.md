@@ -150,3 +150,14 @@ Deployed bundle index-DMXvUxFF.js, gh-pages 6ebbb57, Pages build for that commit
 | Rules against the real Room class | 35/35 (behavioural detection, arrest budget, wrong arrests, charge, grab/carry/cell, cut/tape/throw, host settings) |
 
 Not tested tonight: a real GPU, real phones, two players on different networks, the cell escape puzzle (not built), keys and keypad (not built), the camera viewfinder (not built).
+
+## 7:16pm - overlay pause and the long painting run
+
+Change: the canvas now takes `frameloop="never"` while the forge screen or the knife overlay is up (`src/App.tsx` passes `ui.forgeOpen || ui.cutOpen`, `src/game/Scene.tsx` sets the prop). Nothing else about the sim changed.
+
+`scripts/forge-stress.mjs` (headless, low quality, one live room + security bot, 14 full-width thick strokes):
+- PASS  walked to a painting, photographed it, reached the table, opened the forge
+- PASS  14/14 strokes drew without the tab dying (the earlier report was a crash after about 8 full-width strokes). Likeness after blocking in 14.2%.
+- UNPROVEN  the loop actually parking: `scripts/pauseprobe.mjs` read `window.__dbg.frames` while the overlay was forced open through the debug hook and the counter kept rising, but the overlay never mounted in that run (`window.__ggh.setForgeOpen(true)` did not produce `.forge-root`), so the measurement says nothing either way. Not claimed as working.
+
+Clock: `timeLeft` is server-owned and read from the snapshot; the probe saw it step 287.7 -> 285.5 -> 283.3 across the overlay, i.e. no jump, but that run had no overlay mounted either.

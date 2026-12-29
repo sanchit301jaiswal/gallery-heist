@@ -58,6 +58,8 @@ if (typeof window !== 'undefined') {
   g.cell = CELL
   g.benches = BENCHES
   ;(window as any).__net = net
+  g.setForgeOpen = setForgeOpen
+  g.setCutOpen = setCutOpen
 }
 
 net.on((e) => {
