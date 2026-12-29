@@ -37,9 +37,9 @@ async function walkTo(tx, tz, budget = 24000) {
 
 await page.goto(URL, { waitUntil: 'domcontentloaded' })
 await sleep(1800)
-await page.click('input[placeholder="e.g. Sanchit"]', { clickCount: 3 })
+await page.click('input[placeholder="e.g. Sanchit"]', { clickCount: 3, timeout: 60000 })
 await page.type('input[placeholder="e.g. Sanchit"]', 'Officer')
-await page.click('.btn.primary.big'); await sleep(1500)
+await page.click('.btn.primary.big', { timeout: 60000 }); await sleep(1500)
 const code = await page.$eval('.roomcode', el => el.textContent.trim())
 const bot = spawn('node', ['scripts/bot.mjs','--room',code,'--name','Tia','--team','thief','--life','110000'], { stdio: 'ignore' })
 await sleep(2200)
@@ -54,13 +54,25 @@ const m0 = await me()
 check('joined the match as security', m0.team === 'security', JSON.stringify(m0))
 
 // north gallery paintings sit at z = -26.6; stand in front of one
-await walkTo(0.5, -23.0)
+await walkTo(0.9, -24.6)
 await sleep(500)
 const pr = await prompt()
 console.log('at painting', JSON.stringify(await pos()), 'prompt:', pr)
 check('inspect prompt at a painting', /inspect/i.test(pr), pr)
 await page.screenshot({ path: '/downloads/shots/ui-security-inspect.png' })
-await page.keyboard.down('e'); await sleep(2600); await page.keyboard.up('e'); await sleep(900)
+await page.keyboard.down('e')
+for (let i = 0; i < 8; i++) {
+  await sleep(400)
+  const dbg = await page.evaluate(() => ({
+    keys: [...(window.__input?.keys || [])],
+    eHeld: window.__input?.eHeld,
+    prompt: document.querySelector('.prompt-label')?.textContent || '',
+    bar: document.querySelector('.pbar > div')?.style?.width || '',
+    toasts: [...document.querySelectorAll('.toast')].map(t => t.textContent)
+  }))
+  console.log('  hold', i, JSON.stringify(dbg))
+}
+await page.keyboard.up('e'); await sleep(900)
 const m1 = await me()
 const toast = await page.evaluate(() => [...document.querySelectorAll('.toast')].map(t => t.textContent).join(' | '))
 check('inspection completes and reports the work', /authentic|forgery/i.test(toast), toast)
