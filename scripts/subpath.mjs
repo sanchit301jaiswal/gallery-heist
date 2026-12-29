@@ -1,0 +1,28 @@
+import puppeteer from 'puppeteer-core'
+const URL = 'http://127.0.0.1:8099/gallery-heist/'
+const sleep = ms => new Promise(r => setTimeout(r, ms))
+const errs = []
+const browser = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', headless: 'new',
+  args: ['--no-sandbox','--disable-dev-shm-usage','--enable-unsafe-swiftshader','--use-angle=swiftshader','--window-size=1024,640','--mute-audio'] })
+const page = await browser.newPage()
+await page.setViewport({ width: 1024, height: 640 })
+await page.evaluateOnNewDocument(() => { localStorage.setItem('ggh_quality','low'); localStorage.removeItem('ggh_name') })
+page.on('pageerror', e => errs.push('pageerror: ' + e.message))
+page.on('console', m => { if (m.type() === 'error') errs.push('console: ' + m.text()) })
+page.on('requestfailed', r => errs.push('failed: ' + r.url()))
+await page.goto(URL, { waitUntil: 'domcontentloaded', timeout: 40000 })
+await sleep(2500)
+const title = await page.$eval('.brand h1', el => el.textContent.trim()).catch(() => '')
+console.log('menu rendered:', JSON.stringify(title))
+const transport = await page.evaluate(() => window.__ggh?.transport)
+console.log('transport:', transport)
+await page.click('input[placeholder="e.g. Sanchit"]', { clickCount: 3, timeout: 60000 })
+await page.type('input[placeholder="e.g. Sanchit"]', 'Pages')
+await page.click('.btn.primary.big', { timeout: 60000 })
+await sleep(4500)
+const code = await page.$eval('.roomcode', el => el.textContent.trim()).catch(() => '')
+console.log('room code over peerjs from a subpath:', code)
+await page.screenshot({ path: '/downloads/shots/pages-subpath.png' })
+console.log('errors:', errs.length ? [...new Set(errs)].join(' | ') : 'none')
+await browser.close()
+process.exit(/^[A-Z0-9]{6}$/.test(code) && errs.length === 0 ? 0 : 1)

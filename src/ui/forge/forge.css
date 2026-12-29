@@ -1,0 +1,503 @@
+/* Forgery painting screen. Scoped to .forge-root; no host CSS variables required. */
+
+.forge-root {
+  --fr-ink: #2b2721;
+  --fr-ink-soft: rgba(43, 39, 33, 0.62);
+  --fr-paper: #f4f1ea;
+  --fr-paper-2: #e9e4d8;
+  --fr-line: rgba(43, 39, 33, 0.14);
+  --fr-green: #3f9d5e;
+  --fr-red: #b8452f;
+  --fr-blue: #2f6ec4;
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  overflow: hidden;
+  color: var(--fr-ink);
+  font-family: Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* paper ground */
+.forge-room {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(1200px 800px at 22% 4%, rgba(255, 255, 255, 0.85), rgba(255, 255, 255, 0) 60%),
+    radial-gradient(900px 700px at 88% 96%, rgba(196, 188, 170, 0.35), rgba(255, 255, 255, 0) 62%),
+    linear-gradient(170deg, var(--fr-paper) 0%, var(--fr-paper-2) 100%);
+}
+.forge-room::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    repeating-linear-gradient(0deg, rgba(120, 110, 92, 0.045) 0 1px, rgba(255, 255, 255, 0) 1px 3px),
+    repeating-linear-gradient(90deg, rgba(120, 110, 92, 0.035) 0 1px, rgba(255, 255, 255, 0) 1px 4px);
+  mix-blend-mode: multiply;
+  opacity: 0.75;
+}
+
+.forge-table {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: clamp(150px, 19vw, 262px) clamp(150px, 16vw, 222px) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: 10px 16px;
+  padding: 14px 18px 12px;
+}
+
+/* ---------- palette: matte dabs ---------- */
+.forge-palette {
+  grid-column: 1;
+  grid-row: 1;
+  align-self: start;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-auto-rows: 1fr;
+  align-content: stretch;
+  gap: 6px 5px;
+  padding: 10px 8px;
+  max-height: 100%;
+  background: rgba(255, 255, 255, 0.55);
+  border: 1px solid var(--fr-line);
+  border-radius: 14px;
+  overflow: hidden;
+  min-height: 0;
+}
+
+.blob {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  align-self: center;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  /* squeezed paint: uneven, soft, matte */
+  border-radius: 58% 42% 47% 53% / 51% 57% 43% 49%;
+  box-shadow:
+    inset 0 -1px 2px rgba(0, 0, 0, 0.22),
+    inset 0 1px 1px rgba(255, 255, 255, 0.22),
+    0 1px 2px rgba(60, 50, 35, 0.18);
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+  filter: saturate(0.98);
+}
+.blob:nth-child(3n + 1) { border-radius: 44% 56% 52% 48% / 57% 45% 55% 43%; }
+.blob:nth-child(3n + 2) { border-radius: 62% 38% 41% 59% / 46% 58% 42% 54%; }
+.blob:nth-child(5n) { border-radius: 51% 49% 58% 42% / 44% 52% 48% 56%; }
+.blob i { display: none; }
+.blob:hover { transform: translateY(-1px) scale(1.05); }
+.blob.on {
+  transform: scale(1.08);
+  box-shadow:
+    inset 0 -1px 2px rgba(0, 0, 0, 0.25),
+    0 0 0 2px rgba(255, 255, 255, 0.9),
+    0 0 0 4px rgba(43, 39, 33, 0.55);
+}
+
+/* ---------- middle column: photo over brush panel ---------- */
+.forge-panel {
+  grid-column: 2;
+  grid-row: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 10px;
+}
+.forge-photo-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-height: 0;
+}
+
+.forge-photo {
+  position: relative;
+  background: #fffdf8;
+  padding: 7px 7px 6px;
+  border-radius: 2px;
+  transform: rotate(-3deg);
+  box-shadow: 0 10px 22px rgba(60, 48, 30, 0.28), 0 1px 0 rgba(255, 255, 255, 0.9) inset;
+  display: inline-flex;
+  flex-direction: column;
+  width: auto;
+  max-width: 100%;
+}
+.forge-photo img {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: clamp(84px, 15vh, 168px);
+  object-fit: contain;
+  background: #e7e2d6;
+  border-radius: 1px;
+}
+.photo-tape {
+  position: absolute;
+  left: 50%;
+  top: -8px;
+  width: 16px;
+  height: 16px;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: radial-gradient(circle at 34% 30%, #e2645a, #a8352c 62%, #7d241d);
+  box-shadow: 0 2px 4px rgba(60, 40, 30, 0.45), 0 0 0 2px rgba(255, 255, 255, 0.65);
+}
+.photo-tape::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 4px;
+  height: 4px;
+  margin: -2px 0 0 -2px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.55);
+}
+.photo-caption {
+  appearance: none;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  color: var(--fr-ink);
+  font-size: 9px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 5px;
+  border-radius: 6px;
+  opacity: 0.85;
+}
+.photo-caption b { color: var(--fr-red); border-bottom: 1px solid rgba(184, 69, 47, 0.5); padding-bottom: 1px; font-weight: 800; }
+.photo-caption em { color: var(--fr-ink-soft); font-style: normal; font-size: 8.5px; }
+.photo-caption:hover { background: rgba(43, 39, 33, 0.06); }
+
+.forge-brushes {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 8px 9px;
+  background: rgba(255, 255, 255, 0.6);
+  border: 1px solid var(--fr-line);
+  border-radius: 14px;
+}
+.brush-title {
+  font-size: 9.5px;
+  letter-spacing: 0.3em;
+  text-align: center;
+  color: var(--fr-ink-soft);
+}
+.brush-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 4px;
+  justify-items: center;
+}
+.brush {
+  appearance: none;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  color: #6b3f24;
+  padding: 0;
+}
+.brush-disc {
+  width: clamp(30px, 3.4vw, 44px);
+  height: clamp(30px, 3.4vw, 44px);
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(circle at 34% 26%, #fbf7ef, #efe6d6 62%, #d8cbb4);
+  box-shadow: 0 1px 3px rgba(60, 50, 35, 0.28), inset 0 0 0 1px rgba(255, 255, 255, 0.8);
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+.brush:hover .brush-disc { transform: translateY(-1px); }
+.brush.on .brush-disc {
+  background: radial-gradient(circle at 34% 26%, #fff, #ffe9c9 60%, #f0cf9e);
+  box-shadow: 0 0 0 2px var(--fr-ink), 0 2px 6px rgba(60, 50, 35, 0.3);
+}
+.brush-name { font-size: 8px; letter-spacing: 0.1em; color: var(--fr-ink-soft); }
+.brush.on .brush-name { color: var(--fr-ink); font-weight: 700; }
+
+.forge-history { display: flex; align-items: center; gap: 5px; margin-top: 1px; }
+.round {
+  appearance: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 0;
+  background: radial-gradient(circle at 35% 30%, #fdf7ec, #e6d9c2);
+  color: #7a4a2c;
+  box-shadow: 0 1px 3px rgba(60, 50, 35, 0.3);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: transform 0.12s ease, opacity 0.12s ease;
+}
+.round:hover:not(:disabled) { transform: translateY(-1px); }
+.round:disabled { opacity: 0.3; cursor: not-allowed; }
+.clear {
+  appearance: none;
+  flex: 1;
+  border: 0;
+  background: linear-gradient(180deg, #4d86d8, #2f6ec4);
+  color: #fff;
+  font-size: 8.5px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  padding: 7px 4px;
+  border-radius: 7px;
+  cursor: pointer;
+  box-shadow: 0 2px 5px rgba(47, 110, 196, 0.35);
+}
+.clear:hover:not(:disabled) { filter: brightness(1.08); }
+.clear:disabled { opacity: 0.35; cursor: not-allowed; box-shadow: none; }
+
+/* ---------- right column: likeness over the sheet ---------- */
+.forge-canvas-wrap {
+  grid-column: 3;
+  grid-row: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+.forge-likeness {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: min(560px, 100%);
+  align-self: flex-end;
+  flex: 0 0 auto;
+}
+.lk-head {
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+  font-size: 9.5px;
+  letter-spacing: 0.28em;
+  color: var(--fr-ink-soft);
+  font-weight: 700;
+}
+.lk-head b {
+  font-size: clamp(15px, 1.6vw, 20px);
+  letter-spacing: 0.01em;
+  color: var(--fr-ink);
+  font-variant-numeric: tabular-nums;
+  transition: color 0.2s ease;
+}
+.lk-head b.pass { color: var(--fr-green); }
+.lk-bar { position: relative; display: flex; gap: 3px; height: 14px; }
+.lk-seg {
+  flex: 1;
+  background: #d9d3c6;
+  border-radius: 1px;
+  transition: background 0.16s ease;
+}
+.lk-seg.on { background: linear-gradient(180deg, #6cc98a, #3f9d5e); }
+.lk-threshold {
+  position: absolute;
+  top: -4px;
+  bottom: -4px;
+  width: 0;
+  border-left: 2px solid #2b2721;
+  transform: translateX(-1px);
+}
+.lk-threshold i {
+  position: absolute;
+  top: -3px;
+  left: -4px;
+  width: 6px;
+  height: 6px;
+  background: #2b2721;
+  transform: rotate(45deg);
+}
+.lk-foot {
+  display: flex;
+  justify-content: space-between;
+  font-size: 8.5px;
+  letter-spacing: 0.16em;
+  color: var(--fr-ink-soft);
+}
+
+.canvas-sheet {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+}
+.forge-canvas {
+  display: block;
+  background:
+    repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.014) 0 2px, rgba(255, 255, 255, 0.03) 2px 4px),
+    #fbf7ee;
+  border-radius: 2px;
+  box-shadow: 0 14px 34px rgba(60, 48, 30, 0.28), 0 0 0 1px rgba(43, 39, 33, 0.16);
+  cursor: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'><path d='M12 4c1.1 0 2 .9 2 2v9l1.2-.4c.6-.2 1.4-.4 2.2-.4 1.6 0 2.8.5 3.4 1.5.4.7.5 1.4.4 2.1l-.5 4.4c-.2 2.2-1.1 3.9-2.4 5-1.2 1-2.8 1.6-4.5 1.6-2 0-3.7-.8-4.9-2.2l-3.2-4c-.5-.7-.4-1.7.3-2.2.6-.5 1.5-.5 2.1.1l.7.7V6c0-1.1.9-2 2-2z' fill='%23f7efe0' stroke='%232b2721' stroke-width='1.6' stroke-linejoin='round'/></svg>") 8 3, crosshair;
+  touch-action: none;
+}
+.forge-canvas.erasing { cursor: cell; }
+.brush-cursor {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  pointer-events: none;
+  mix-blend-mode: multiply;
+  opacity: 0.32;
+  outline: 1px solid rgba(43, 39, 33, 0.35);
+}
+
+/* ---------- actions ---------- */
+.forge-actions {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+.forge-btn {
+  appearance: none;
+  cursor: pointer;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.18em;
+  padding: 11px clamp(18px, 4vw, 64px);
+  border: 0;
+  transition: transform 0.12s ease, filter 0.15s ease;
+}
+.forge-btn:hover { transform: translateY(-1px); }
+.forge-btn.cancel {
+  background: #3a3630;
+  color: #f4f1ea;
+  box-shadow: 0 3px 8px rgba(43, 39, 33, 0.28);
+}
+.forge-btn.cancel.armed { background: #8f2f1e; color: #ffe7e0; }
+.forge-btn.finish {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 150px;
+  background: #b9b3a6;
+  color: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 3px 8px rgba(43, 39, 33, 0.22);
+}
+.forge-btn.finish em {
+  font-style: normal;
+  font-size: 7.5px;
+  letter-spacing: 0.12em;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.75);
+}
+.forge-btn.finish.ready {
+  background: linear-gradient(180deg, #57b877, #3f9d5e);
+  color: #fff;
+  box-shadow: 0 6px 18px rgba(63, 157, 94, 0.38);
+}
+.forge-btn.finish.ready em { color: rgba(255, 255, 255, 0.85); }
+
+.forge-notice {
+  position: absolute;
+  left: 50%;
+  bottom: 68px;
+  transform: translateX(-50%);
+  max-width: min(720px, 88vw);
+  background: #fffdf6;
+  border: 1px solid rgba(184, 69, 47, 0.45);
+  border-radius: 8px;
+  padding: 9px 14px;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: #5c2a1e;
+  box-shadow: 0 12px 30px rgba(60, 48, 30, 0.28);
+  pointer-events: none;
+  z-index: 3;
+}
+
+/* ---------- paint tubes on the paper ---------- */
+.forge-tube {
+  position: absolute;
+  width: 68px;
+  height: 22px;
+  border-radius: 11px 5px 5px 11px;
+  box-shadow: 0 6px 14px rgba(60, 48, 30, 0.3), inset 0 -2px 4px rgba(0, 0, 0, 0.22), inset 0 2px 3px rgba(255, 255, 255, 0.5);
+  pointer-events: none;
+  opacity: 0.95;
+}
+.forge-tube::after {
+  content: '';
+  position: absolute;
+  right: -8px;
+  top: 6px;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, #d9d2c2, #a49b88);
+}
+.forge-tube::before {
+  content: '';
+  position: absolute;
+  left: -3px;
+  top: 3px;
+  width: 8px;
+  height: 16px;
+  border-radius: 4px 2px 2px 4px;
+  background: rgba(255, 255, 255, 0.55);
+}
+.tube-a { left: -18px; top: 96px; transform: rotate(-52deg); background: linear-gradient(180deg, #f0d84e, #c2a92c); }
+.tube-b { left: -12px; bottom: 120px; transform: rotate(-20deg); background: linear-gradient(180deg, #5b82d8, #2c4a9c); }
+.tube-c { right: 10px; bottom: 58px; transform: rotate(16deg); background: linear-gradient(180deg, #d4553d, #8f2c1c); }
+.tube-d { left: 40px; bottom: 4px; transform: rotate(8deg); background: linear-gradient(180deg, #7fc98a, #3f9d5e); }
+.tube-e { left: 250px; top: -8px; transform: rotate(-16deg); background: linear-gradient(180deg, #f5f0e4, #d8cfba); }
+
+/* ---------- narrow / short screens ---------- */
+@media (max-width: 1180px), (max-height: 760px) {
+  .forge-table {
+    grid-template-columns: clamp(140px, 18vw, 214px) clamp(138px, 15vw, 186px) minmax(0, 1fr);
+    gap: 8px 12px;
+    padding: 10px 12px 8px;
+  }
+  .forge-palette { gap: 4px 3px; padding: 7px 4px; }
+  .forge-photo img { max-height: clamp(60px, 12vh, 110px); }
+  .brush-grid { gap: 4px 2px; }
+  .forge-btn { padding: 9px clamp(14px, 3vw, 40px); font-size: 10px; }
+  .forge-btn.finish { min-width: 120px; }
+  .forge-notice { bottom: 58px; font-size: 10.5px; }
+}
+
+/* ---------- standalone result card ---------- */
+.forge-standalone-result {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  background: linear-gradient(170deg, #f4f1ea, #e9e4d8);
+  color: #2b2721;
+  font-family: Inter, system-ui, sans-serif;
+  text-align: center;
+}
+.forge-standalone-result h2 { font-family: Georgia, serif; font-size: 28px; margin: 0; font-weight: 500; }
+.forge-standalone-result p { margin: 0; color: rgba(43, 39, 33, 0.7); font-size: 14px; }
+.forge-standalone-result p b { color: #3f9d5e; font-size: 20px; }
+.forge-standalone-result img { max-height: 46vh; border-radius: 2px; box-shadow: 0 18px 40px rgba(60, 48, 30, 0.3); background: #fbf7ee; }
