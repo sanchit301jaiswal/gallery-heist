@@ -128,5 +128,52 @@ for (let i = 0; i < 8; i++) room3.addPlayer('p' + i, 'P' + i)
 const ninth = room3.addPlayer('p8', 'P8')
 ok('room refuses a ninth player', !!ninth.error, ninth.error)
 
-console.log(`\n${pass} passed, ${fail} failed`)
+
+// --- crowd cover -----------------------------------------------------------
+const room4 = new Room('TEST04')
+room4.addPlayer('t1', 'T'); room4.addPlayer('c1', 'C')
+room4.setTeam('t1', 'thief'); room4.setTeam('c1', 'security')
+room4.start('t1')
+const tt = room4.players.get('t1')
+const cc = room4.players.get('c1')
+room4.npcs.forEach((n, i) => { n.x = i < 3 ? tt.x + 1 + i * 0.3 : tt.x + 60; n.z = tt.z; n.route = [[n.x, n.z]]; n.i = 0 })
+tick(room4, 2)
+ok('crowd is counted as cover', tt.cover === 3, 'cover ' + tt.cover)
+tt.suspicion = 40
+cc.x = tt.x + 0.6; cc.z = tt.z
+cc.lastAction = 0
+let r4 = room4.act('c1', { kind: 'arrest', target: 't1' })
+ok('a suspect in a dense crowd cannot be arrested on the same evidence', !!r4.error && tt.detained === 0, r4.error)
+// clear the crowd and try again
+room4.npcs.forEach(n => { n.x = tt.x + 60 })
+tick(room4, 2)
+ok('cover drops when the crowd moves away', tt.cover === 0, 'cover ' + tt.cover)
+cc.lastAction = 0
+r4 = room4.act('c1', { kind: 'arrest', target: 't1' })
+ok('the same evidence is enough once the crowd is gone', !r4.error && tt.detained > 0, JSON.stringify(r4))
+
+// suspicion decays faster in a crowd
+const room5 = new Room('TEST05')
+room5.addPlayer('t2', 'T'); room5.addPlayer('c2', 'C')
+room5.setTeam('c2', 'security'); room5.start('t2')
+const t5 = room5.players.get('t2')
+t5.suspicion = 80; t5.lastAction = 0
+room5.npcs.forEach(n => { n.x = t5.x + 60 })
+const before5 = t5.suspicion
+tick(room5, 40)
+const dropAlone = before5 - t5.suspicion
+const room6 = new Room('TEST06')
+room6.addPlayer('t3', 'T'); room6.addPlayer('c3', 'C')
+room6.setTeam('c3', 'security'); room6.start('t3')
+const t6 = room6.players.get('t3')
+t6.suspicion = 80; t6.lastAction = 0
+room6.npcs.forEach((n, i) => { n.x = t6.x + (i % 4) * 0.8; n.z = t6.z; n.route = [[n.x, n.z]]; n.i = 0 })
+tick(room6, 2)
+const before6 = t6.suspicion
+tick(room6, 40)
+const dropCrowd = before6 - t6.suspicion
+ok('suspicion fades faster in a crowd than alone', dropCrowd > dropAlone * 1.5,
+  `alone ${dropAlone.toFixed(1)} vs crowd ${dropCrowd.toFixed(1)} (cover ${t6.cover})`)
+
+console.log(`\n${pass} passed, ${fail} failed (with cover tests)`)
 process.exit(fail ? 1 : 0)

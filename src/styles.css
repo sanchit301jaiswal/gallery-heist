@@ -361,3 +361,21 @@ input:focus { border-color: rgba(217,180,99,0.7); box-shadow: 0 0 0 3px rgba(217
   .hud-left { width: 200px; top: 84px; }
   .lobby { padding: 20px; }
 }
+
+/* ------------------------------------------------------------ feel layer */
+.fx-flash { position: absolute; inset: 0; background: #fff; pointer-events: none; z-index: 12; mix-blend-mode: screen; }
+.fx-pulse { position: absolute; inset: 0; pointer-events: none; z-index: 12;
+  background: radial-gradient(ellipse at center, rgba(0,0,0,0) 38%, rgba(190, 30, 20, 0.75) 100%); }
+.reticle { position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px;
+  border-radius: 50%; background: rgba(242,232,210,0.35); box-shadow: 0 0 0 1px rgba(0,0,0,0.4);
+  transition: transform 0.12s ease, background 0.12s ease, box-shadow 0.12s ease; z-index: 11; }
+.reticle[data-on="1"] { transform: scale(2.1); background: rgba(232, 207, 154, 0.9);
+  box-shadow: 0 0 12px rgba(232,207,154,0.8), 0 0 0 1px rgba(0,0,0,0.35); }
+.inv-row.blend { color: #9ff3e4; }
+.inv-row.blend b { color: #9ff3e4; letter-spacing: 0.1em; }
+.panel, .res-card, .modal { animation: panelIn 0.28s cubic-bezier(0.2, 0.8, 0.2, 1); }
+@keyframes panelIn { from { opacity: 0; transform: translateY(10px) scale(0.99); } }
+.team-col { animation: panelIn 0.34s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.toast { animation: rise 0.25s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.hud-top, .hud-left, .hud-right { animation: hudIn 0.4s cubic-bezier(0.2, 0.8, 0.2, 1); }
+@keyframes hudIn { from { opacity: 0; transform: translateY(-6px); } }

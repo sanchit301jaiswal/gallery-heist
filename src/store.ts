@@ -1,4 +1,5 @@
 import { getTransport } from './net'
+import { shake, flash, pulse, duck } from './game/fx'
 import type { Snapshot, PrivateState, GameEvent, JoinInfo } from './net/types'
 
 export const net = getTransport()
@@ -66,15 +67,31 @@ function nameOf(id?: string) {
 
 function handleEvent(ev: GameEvent) {
   switch (ev.type) {
-    case 'photo': if (ev.id === live.myId) pushToast('Photograph secured', 'good'); break
-    case 'forge': if (ev.id === live.myId) pushToast(`Forgery ready — ${ev.quality}% match`, 'good'); break
-    case 'swap': pushToast(`${nameOf(ev.id)} swapped a painting`, 'warn'); break
-    case 'bank': pushToast(`A painting is gone — ${ev.value} pts`, 'bad'); break
-    case 'arrest': pushToast(`${nameOf(ev.target)} detained by security`, 'warn'); break
+    case 'photo':
+      if (ev.id === live.myId) { pushToast('Photograph secured', 'good'); flash(0.75); duck(0.5) }
+      break
+    case 'forge': if (ev.id === live.myId) { pushToast(`Forgery ready — ${ev.quality}% match`, 'good'); duck(0.4) } break
+    case 'swap':
+      pushToast(`${nameOf(ev.id)} swapped a painting`, 'warn')
+      if (ev.id === live.myId) shake(0.45)
+      duck(0.6)
+      break
+    case 'bank': pushToast(`A painting is gone — ${ev.value} pts`, 'bad'); duck(0.8); break
+    case 'arrest':
+      pushToast(`${nameOf(ev.target)} detained by security`, 'warn')
+      if (ev.target === live.myId) { shake(1); pulse(1) } else shake(0.35)
+      duck(0.9)
+      break
     case 'arrest-fail': if (ev.id === live.myId) pushToast('Not enough evidence', 'info'); break
-    case 'inspect': if (ev.id === live.myId) pushToast(ev.fake ? 'Forgery confirmed' : 'Authentic work', ev.fake ? 'good' : 'info'); break
+    case 'inspect':
+      if (ev.id === live.myId) {
+        pushToast(ev.fake ? 'Forgery confirmed' : 'Authentic work', ev.fake ? 'good' : 'info')
+        if (ev.fake) flash(0.35)
+        duck(0.35)
+      }
+      break
     case 'restore': pushToast('Original rehung by security', 'good'); break
-    case 'end': pushToast(ev.winner === 'thieves' ? 'The thieves got away with it' : 'Security held the gallery', 'info'); break
+    case 'end': pushToast(ev.winner === 'thieves' ? 'The thieves got away with it' : 'Security held the gallery', 'info'); duck(1); break
   }
 }
 

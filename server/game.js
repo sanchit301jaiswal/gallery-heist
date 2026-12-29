@@ -48,13 +48,24 @@ export class Room {
     this.paintings = new Map(PAINTINGS.map(p => [p.id, { id: p.id, state: 'original', exposed: false, fakeQuality: 0 }]))
     this.scores = { thieves: 0, security: 0 }
     this.winner = null
-    this.npcs = Array.from({ length: 8 }, (_, i) => makeNpc(i))
+    this.npcs = []
+    this.spawnNpcs()
     this.events = []
     this.createdAt = Date.now()
     this.tickCount = 0
   }
 
   // --- membership ----------------------------------------------------------
+  /** crowd size scales with the match: a full house needs real cover */
+  npcTarget() {
+    return Math.max(6, Math.min(20, 4 + this.players.size * 2))
+  }
+
+  spawnNpcs() {
+    const n = this.npcTarget()
+    this.npcs = Array.from({ length: n }, (_, i) => makeNpc(i))
+  }
+
   nextTeam() {
     let thieves = 0, sec = 0
     for (const p of this.players.values()) { if (p.team === 'thief') thieves++; else sec++ }
@@ -72,7 +83,7 @@ export class Room {
       ready: false, color: COLORS[idx % COLORS.length], colorIndex: idx % COLORS.length,
       x: s[0], z: s[1], yaw: team === 'thief' ? Math.PI : 0,
       ix: 0, iz: 0, run: false, moving: false,
-      suspicion: 0, lastAction: 0, photos: [], forgeries: {},
+      suspicion: 0, cover: 0, lastAction: 0, photos: [], forgeries: {},
       carrying: null, detained: 0,
       stats: { banked: 0, value: 0, arrests: 0, found: 0, restored: 0, photos: 0, forgeriesMade: 0 }
     }
@@ -139,12 +150,13 @@ export class Room {
   }
 
   resetRound() {
+    this.spawnNpcs()
     this.timeLeft = this.duration
     this.scores = { thieves: 0, security: 0 }
     this.winner = null
     for (const [pid] of this.paintings) this.paintings.set(pid, { id: pid, state: 'original', exposed: false, fakeQuality: 0 })
     for (const p of this.players.values()) {
-      p.suspicion = 0; p.photos = []; p.forgeries = {}; p.carrying = null; p.detained = 0
+      p.suspicion = 0; p.cover = 0; p.photos = []; p.forgeries = {}; p.carrying = null; p.detained = 0
       p.stats = { banked: 0, value: 0, arrests: 0, found: 0, restored: 0, photos: 0, forgeriesMade: 0 }
       const spawns = SPAWNS[p.team] || SPAWNS.thief
       const s = spawns[Math.floor(Math.random() * spawns.length)]
@@ -287,9 +299,14 @@ export class Room {
       if (target.detained > 0) return { error: 'They are already detained' }
       const d = dist(p.x, p.z, target.x, target.z)
       if (d > 3.0) return { error: 'Too far away' }
-      if (target.suspicion < SUSPICIOUS) {
+      const needed = SUSPICIOUS + (target.cover || 0) * 14
+      if (target.suspicion < needed) {
         this.pushEvent({ type: 'arrest-fail', id, target: target.id })
-        return { error: 'Not enough evidence. Watch them a little longer.' }
+        return {
+          error: (target.cover || 0) >= 2
+            ? 'Lost in the crowd. Get them away from the visitors first.'
+            : 'Not enough evidence. Watch them a little longer.'
+        }
       }
       this.detain(target, p)
       p.lastAction = now
@@ -336,10 +353,24 @@ export class Room {
         const spd = p.run ? RUN_SPEED : WALK_SPEED
         const np = moveTo(p.x, p.z, p.ix * spd * dt, p.iz * spd * dt, PLAYER_RADIUS)
         p.x = np.x; p.z = np.z
-        if (p.run && p.team === 'thief') p.suspicion = Math.min(100, p.suspicion + 2.2 * dt)
+        if (p.run && p.team === 'thief') {
+          // running still draws the eye, but a dense crowd muffles it
+          p.suspicion = Math.min(100, p.suspicion + Math.max(0.8, 2.4 - p.cover * 0.5) * dt)
+        }
         p.yaw = Math.atan2(p.ix, p.iz)
       }
-      if (Date.now() - p.lastAction > 6000) p.suspicion = Math.max(0, p.suspicion - 5.5 * dt)
+      // A crowd is cover. Count the visitors standing close to this player: the
+      // more bodies around, the harder it is to pick them out of the room.
+      if (p.team === 'thief') {
+        let cover = 0
+        for (const n of this.npcs) if (dist(p.x, p.z, n.x, n.z) < 4.2) cover++
+        p.cover = Math.min(3, cover)
+      } else {
+        p.cover = 0
+      }
+      if (Date.now() - p.lastAction > 6000) {
+        p.suspicion = Math.max(0, p.suspicion - (4 + p.cover * 3.5) * dt)
+      }
 
       if (p.team === 'thief' && p.carrying) {
         if (dist(p.x, p.z, ESCAPE.x, ESCAPE.z) < ESCAPE.r) this.bank(p)
@@ -400,7 +431,7 @@ export class Room {
         id: p.id, name: p.name, team: p.team, color: p.color, colorIndex: p.colorIndex,
         x: Math.round(p.x * 100) / 100, z: Math.round(p.z * 100) / 100,
         yaw: Math.round(p.yaw * 100) / 100, moving: p.moving, run: p.run,
-        ready: p.ready, suspicion: Math.round(p.suspicion),
+        ready: p.ready, suspicion: Math.round(p.suspicion), cover: p.cover || 0,
         carrying: p.carrying, detained: Math.round(p.detained * 10) / 10,
         photos: p.photos.length, forgeries: Object.keys(p.forgeries).length,
         stats: p.stats

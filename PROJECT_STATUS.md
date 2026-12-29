@@ -27,6 +27,9 @@ character is generated in code at runtime.
 | Scoring, win/lose, rematch | **working** |
 | Graphics presets LOW/MEDIUM/HIGH | **working** — shadows, env map, dome, dust, pixel ratio |
 | Procedural audio | **working** — ambient drone, footsteps, shutter, alerts |
+| Crowd cover + suspicion balance | **working** — crowd size scales with the roster; cover blunts arrest |
+| Post-processing (bloom, SSAO) | **working at MEDIUM/HIGH** — falls back to forward rendering on failure |
+| Camera + feedback feel | **working** — damped follow, run FOV, shake, flash, suspicion vignette |
 | Automated browser multiplayer test | **working** — two Chrome processes + a node bot, 10/10 checks |
 | Production build (single process) | **working** — e2e passes against dist on :3001 |
 | Static host-authoritative build (PeerJS) | **working** — 5/5, two browsers, no server |

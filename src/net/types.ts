@@ -21,6 +21,7 @@ export interface PlayerView {
   run: boolean
   ready: boolean
   suspicion: number
+  cover: number
   carrying: string | null
   detained: number
   photos: number

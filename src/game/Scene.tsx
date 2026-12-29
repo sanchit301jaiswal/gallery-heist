@@ -10,19 +10,21 @@ import { QUALITY, type Quality, type QualityName } from './quality'
 import { axis, forwardFromYaw, initInput, input, rightFromYaw } from './input'
 import { interaction, clearInteraction, type Target } from './interact'
 import { live, myPlayer, net, setForgeOpen } from '../store'
-import { sfx } from './audio'
+import { sfx, setAmbientIntensity } from './audio'
+import { Effects } from './Effects'
+import { fx, decayFx } from './fx'
 import type { PlayerView, Snapshot } from '../net/types'
 
 /* ----------------------------------------------------------------- lights */
 function Lights({ q }: { q: Quality }) {
   return (
     <>
-      <ambientLight intensity={0.17} color="#ffdfb4" />
+      <ambientLight intensity={0.13} color="#ffdfb4" />
       <hemisphereLight args={['#ffe6bd', '#161009', 0.26]} />
       <directionalLight
         castShadow={q.shadows}
         position={[10, 26, 14]}
-        intensity={1.75}
+        intensity={1.5}
         color="#fff0cf"
         shadow-mapSize-width={q.shadowMap}
         shadow-mapSize-height={q.shadowMap}
@@ -90,6 +92,7 @@ function PlayerActor({ id, initial }: { id: string; initial: PlayerView }) {
     motion.current.run = p.run
     motion.current.detained = p.detained > 0
     motion.current.suspicion = p.suspicion
+    motion.current.carrying = !!p.carrying
     return p
   }, initial)
   return (
@@ -99,9 +102,28 @@ function PlayerActor({ id, initial }: { id: string; initial: PlayerView }) {
   )
 }
 
+const CIVIL_TROUSERS = ['#2c3038', '#3a332a', '#22262e', '#4a4038', '#2a2f3a']
+const CIVIL_HAIR = ['#1b1512', '#2e2118', '#4a3423', '#6b4a2c', '#141110', '#8d8073']
+const CIVIL_SKIN = ['#e6c3a1', '#d9ab86', '#c08b62', '#9c6a45', '#f0d3b6', '#7d5136']
+
+function hash(str: string) {
+  let h = 0
+  for (let i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) | 0
+  return Math.abs(h)
+}
+
 function NpcActor({ id, initial }: { id: string; initial: { x: number; z: number; yaw: number; color: string; scale: number } }) {
   const ref = useRef<THREE.Group>(null)
   const motion = useRef<Motion>({ moving: false, run: false, detained: false, suspicion: 0 })
+  const h = useMemo(() => hash(id), [id])
+  const variant = useMemo(() => ({
+    shirt: initial.color,
+    trousers: CIVIL_TROUSERS[h % CIVIL_TROUSERS.length],
+    hair: CIVIL_HAIR[(h >> 3) % CIVIL_HAIR.length],
+    skin: CIVIL_SKIN[(h >> 5) % CIVIL_SKIN.length],
+    hairStyle: (h >> 7) % 3,
+    accent: initial.color
+  }), [id, initial.color, h])
   useActorTransform(ref, () => {
     const n = live.snap?.npcs.find(x => x.id === id)
     if (!n) return null
@@ -110,7 +132,7 @@ function NpcActor({ id, initial }: { id: string; initial: { x: number; z: number
   }, initial)
   return (
     <group ref={ref} position={[initial.x, 0, initial.z]} rotation-y={initial.yaw}>
-      <Character color={initial.color} team="thief" name="" motion={motion} scale={initial.scale} showTag={false} />
+      <Character color={initial.color} team="thief" name="" motion={motion} scale={initial.scale} showTag={false} variant={variant} />
     </group>
   )
 }
@@ -145,6 +167,7 @@ function Controller({
   const lastSend = useRef(0)
   const dist = useRef(0)
   const camTarget = useRef(new THREE.Vector3())
+  const lookTarget = useRef(new THREE.Vector3(0, 1.5, 0))
 
   useEffect(() => {
     const p0 = myPlayer()
@@ -214,9 +237,31 @@ function Controller({
       cx = res.x; cz = res.z
       cyy = Math.max(0.85, Math.min(6.5, cyy))
       camTarget.current.set(cx, cyy, cz)
-      const k = 1 - Math.exp(-dt * 16)
+      // damped follow: a little lag behind the player, never a snap
+      const k = 1 - Math.exp(-dt * 9)
       camera.position.lerp(camTarget.current, k)
-      camera.lookAt(px, 1.5, pz)
+      lookTarget.current.x += (px - lookTarget.current.x) * (1 - Math.exp(-dt * 12))
+      lookTarget.current.y += (1.5 - lookTarget.current.y) * (1 - Math.exp(-dt * 12))
+      lookTarget.current.z += (pz - lookTarget.current.z) * (1 - Math.exp(-dt * 12))
+
+      // a touch of shake on arrests and swaps
+      if (fx.shake > 0.001) {
+        const s2 = fx.shake * 0.12
+        camera.position.x += (Math.random() - 0.5) * s2
+        camera.position.y += (Math.random() - 0.5) * s2
+        camera.position.z += (Math.random() - 0.5) * s2
+      }
+      camera.lookAt(lookTarget.current)
+
+      // FOV opens up when running, eases back when not
+      const cam = camera as THREE.PerspectiveCamera
+      const wantFov = moving && run ? 66 : 58
+      if (Math.abs(cam.fov - wantFov) > 0.05) {
+        cam.fov += (wantFov - cam.fov) * (1 - Math.exp(-dt * 6))
+        cam.updateProjectionMatrix()
+      }
+      decayFx(dt)
+      setAmbientIntensity(1 - fx.duck * 0.8)
     }
 
     const id = setInterval(step, 50)
@@ -382,6 +427,7 @@ function Contents({ q, myTeam, paintings }: { q: Quality; myTeam: 'thief' | 'sec
       })}
       {(snap?.npcs || []).map(n => <NpcActor key={n.id} id={n.id} initial={n} />)}
       <LocalBody playerPos={playerPos} motionRef={motionRef} />
+      <Effects q={q} onFail={() => console.warn('post disabled, forward rendering')} />
       <Controller playerPos={playerPos} motionRef={motionRef} />
       <Interactor playerPos={playerPos} />
     </>
@@ -398,7 +444,7 @@ export const Scene = memo(function Scene({ quality, myTeam, paintings }: { quali
       camera={{ fov: 58, near: 0.08, far: 180, position: [0, 4, 24] }}
       onCreated={({ gl }) => {
         gl.toneMapping = THREE.ACESFilmicToneMapping
-        gl.toneMappingExposure = 1.0
+        gl.toneMappingExposure = 0.95
         gl.shadowMap.type = THREE.PCFSoftShadowMap
       }}
     >

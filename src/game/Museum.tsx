@@ -70,7 +70,7 @@ function FloorPiece({ rect, base }: { rect: number[], base: THREE.Texture }) {
     t.needsUpdate = true
     t.wrapS = t.wrapT = THREE.RepeatWrapping
     t.repeat.set(w / 2.4, d / 2.4)
-    return new THREE.MeshStandardMaterial({ map: t, roughness: 0.19, metalness: 0.08, envMapIntensity: 1.15 })
+    return new THREE.MeshStandardMaterial({ map: t, roughness: 0.22, metalness: 0.08, envMapIntensity: 0.85 })
   }, [base, w, d])
   return (
     <mesh rotation-x={-Math.PI / 2} position={[(x1 + x2) / 2, 0, (z1 + z2) / 2]} receiveShadow>

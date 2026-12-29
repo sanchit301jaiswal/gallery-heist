@@ -76,6 +76,15 @@ This used PeerJS's public broker and real WebRTC data channels between two brows
 **3/3.** Walked the character to a painting, the HUD prompt appeared, holding E completed the
 action, inventory went to 1 photograph, suspicion to 16, toast "Photograph secured".
 
+## 2e. Crowd cover and suspicion balance (headless)
+
+Part of `scripts/mechanics-test.mjs`, now **35/35**:
+crowd counted as cover (3 visitors within 4.2 m -> cover 3); the same evidence that
+arrests a lone suspect is refused when they are standing in that crowd; cover drops to 0
+when the crowd moves away and the arrest then succeeds; suspicion fades 8.0 in 2 s alone
+versus 29.0 in the same 2 s in a crowd of 3. Crowd size scales with the roster: 8 visitors
+at 2 players, 20 at 8 players.
+
 ## 3. Visual checks
 
 Screenshots were inspected, not just captured. This is how the following were found and
@@ -91,3 +100,5 @@ black at LOW quality with no environment map, and a spawn point inside a pedesta
 - The forgery minigame and the arrest/inspect flows through the real UI (rules are tested;
   the UI path is not).
 - Any deployment, because no host credentials exist yet.
+- Frame time with post-processing enabled. Bloom and SSAO initialise and render correctly in
+  the screenshots at HIGH; the software renderer here cannot tell us what they cost on a GPU.

@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import { live, toasts, net } from '../store'
 import { interaction } from '../game/interact'
+import { fx } from '../game/fx'
 // @ts-ignore
 import { PAINTINGS, ROOMS, ESCAPE } from '../../shared/world.js'
 
@@ -65,6 +66,9 @@ export function Hud() {
         <div className="inv">
           <div className="inv-row"><span>Photographs</span><b>{me.photos}</b></div>
           <div className="inv-row"><span>Forgeries ready</span><b>{me.forgeries}</b></div>
+          {me.team === 'thief' && me.cover > 0 && (
+            <div className="inv-row blend"><span>Blending in</span><b>{me.cover >= 3 ? '●●●' : me.cover >= 2 ? '●●' : '●'}</b></div>
+          )}
           {me.carrying && <div className="carry">Carrying a stolen work — get to the EXIT</div>}
         </div>
       </div>
@@ -101,6 +105,19 @@ export function Hud() {
             <div className="prompt-hint">the glowing circle in the South Gallery</div></div>
         </div>
       )}
+
+      <div className="reticle" data-on={t ? '1' : '0'} />
+
+      <div className="fx-flash" style={{ opacity: Math.min(0.6, fx.flash * 0.6) }} />
+      <div
+        className="fx-pulse"
+        style={{
+          opacity: Math.max(
+            Math.min(0.85, fx.pulse * 0.85),
+            me.team === 'thief' ? Math.max(0, (me.suspicion - 30) / 100) * 0.75 : 0
+          )
+        }}
+      />
 
       <div className="toasts">
         {toasts.map(x => <div key={x.id} className={'toast ' + x.tone}>{x.text}</div>)}
