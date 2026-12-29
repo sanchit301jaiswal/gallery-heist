@@ -408,3 +408,10 @@ input:focus { border-color: rgba(217,180,99,0.7); box-shadow: 0 0 0 3px rgba(217
 .arrests b { display: inline-flex; gap: 5px; }
 .arrests .cuff { width: 9px; height: 9px; border-radius: 50%; border: 1px solid rgba(255,220,180,0.35); display: inline-block; }
 .arrests .cuff.on { background: #e8c98a; border-color: #e8c98a; box-shadow: 0 0 6px rgba(232,201,138,0.6); }
+
+/* ------------------------------------------------------------- host rules */
+.host-rules { display: flex; gap: 22px; align-items: center; flex-wrap: wrap; justify-content: center;
+  background: rgba(20,16,12,0.5); border: 1px solid var(--line); border-radius: 14px; padding: 10px 16px; }
+.host-rules .lbl { font-size: 10px; letter-spacing: 0.22em; text-transform: uppercase; color: var(--gold); }
+.host-rules .rule { display: flex; align-items: center; gap: 6px; }
+.host-rules .rule em { font-style: normal; font-size: 11px; color: var(--dim); margin-right: 4px; }

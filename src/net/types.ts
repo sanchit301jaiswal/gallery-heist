@@ -49,6 +49,10 @@ export interface NpcView {
 export interface Snapshot {
   state: Phase | 'empty'
   hostId: string | null
+  settings?: {
+    minutes: number; paintings: number; guards: number; likeness: number
+    cutDifficulty: 'easy' | 'hard'; showItems: boolean
+  }
   code: string
   timeLeft: number
   duration: number
@@ -100,6 +104,7 @@ export interface Transport {
   setReady(ready: boolean): void
   startMatch(): void
   rematch(): void
+  sendSettings(patch: Record<string, unknown>): void
   sendInput(x: number, z: number, yaw: number, run: boolean): void
   sendAction(kind: string, payload?: Record<string, unknown>): void
   on(fn: (e: TransportEvent) => void): () => void

@@ -113,6 +113,7 @@ io.on('connection', (socket) => {
   socket.on('ready', ({ ready } = {}) => withRoom(r => r.setReady(socket.id, ready)))
   socket.on('start', () => withRoom(r => reply(r.start(socket.id))))
   socket.on('rematch', () => withRoom(r => reply(r.rematch(socket.id))))
+  socket.on('settings', (patch) => withRoom(r => reply(r.setSettings(socket.id, patch || {}))))
   socket.on('input', (msg) => withRoom(r => r.input(socket.id, msg || {})))
   socket.on('act', (msg) => withRoom(r => reply(r.act(socket.id, msg || {}))))
 

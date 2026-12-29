@@ -91,6 +91,33 @@ export function Lobby() {
         </div>
       )}
 
+      {me.id === (snap as any).hostId && snap.settings && (
+        <div className="host-rules">
+          <span className="lbl">Round rules</span>
+          <div className="rule">
+            <em>Paintings to steal</em>
+            {[1, 2, 3, 4].map(n => (
+              <button key={n} className={'seg-btn' + (snap.settings.paintings === n ? ' on' : '')}
+                onClick={() => net.sendSettings({ paintings: n })}>{n}</button>
+            ))}
+          </div>
+          <div className="rule">
+            <em>Clock</em>
+            {[3, 5, 7].map(n => (
+              <button key={n} className={'seg-btn' + (snap.settings.minutes === n ? ' on' : '')}
+                onClick={() => net.sendSettings({ minutes: n })}>{n}m</button>
+            ))}
+          </div>
+          <div className="rule">
+            <em>Cutting</em>
+            {(['easy', 'hard'] as const).map(k => (
+              <button key={k} className={'seg-btn' + (snap.settings.cutDifficulty === k ? ' on' : '')}
+                onClick={() => net.sendSettings({ cutDifficulty: k })}>{k}</button>
+            ))}
+          </div>
+        </div>
+      )}
+
       <div className="controls-card">
         <div className="cc-title">Controls</div>
         <div className="cc-grid">

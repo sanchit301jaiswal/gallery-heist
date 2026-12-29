@@ -82,6 +82,7 @@ export class PeerTransport implements Transport {
       case 'rematch': this.reply(conn, this.room.rematch(id)); break
       case 'input': this.room.input(id, m); break
       case 'act': this.reply(conn, this.room.act(id, m)); break
+      case 'settings': this.reply(conn, this.room.setSettings(id, m)); this.broadcastState(); break
       case 'leave':
         this.room.removePlayer(id); this.conns.delete(id); this.broadcastState(); break
     }
@@ -203,6 +204,11 @@ export class PeerTransport implements Transport {
   sendInput(x: number, z: number, yaw: number, run: boolean) {
     const msg = { t: 'input', x, z, yaw, run }
     if (this.isHost) this.room?.input(this.myId, msg)
+    else if (this.conn) this.send(this.conn, msg)
+  }
+  sendSettings(patch: Record<string, unknown>) {
+    const msg = { t: 'settings', ...patch }
+    if (this.isHost) { const res = this.room?.setSettings(this.myId, patch); if (res?.error) this.emit({ kind: 'err', message: res.error }); this.broadcastState() }
     else if (this.conn) this.send(this.conn, msg)
   }
   sendAction(kind: string, payload: Record<string, unknown> = {}) {

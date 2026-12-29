@@ -49,11 +49,20 @@ export class Room {
     this.hostId = null
     this.state = 'lobby'
     this.players = new Map()
-    this.duration = opts.duration || 300
+    this.settings = {
+      minutes: opts.minutes || 5,
+      paintings: opts.paintings || 3,
+      guards: opts.guards || 2,
+      likeness: opts.likeness || 60,
+      cutDifficulty: opts.cutDifficulty || 'easy',
+      showItems: opts.showItems !== false
+    }
+    this.duration = this.settings.minutes * 60
     this.timeLeft = this.duration
-    this.target = Math.round(TOTAL_VALUE * (opts.targetRatio || 0.4))
+    this.targetCount = this.settings.paintings
+    this.target = this.settings.paintings
     this.paintings = new Map(PAINTINGS.map(p => [p.id, { id: p.id, state: 'original', exposed: false, fakeQuality: 0 }]))
-    this.scores = { thieves: 0, security: 0 }
+    this.scores = { thieves: 0, security: 0 }   // thieves: paintings delivered
     this.winner = null
     this.npcs = []
     this.spawnNpcs()
@@ -160,7 +169,7 @@ export class Room {
   resetRound() {
     this.spawnNpcs()
     this.timeLeft = this.duration
-    this.scores = { thieves: 0, security: 0 }
+    this.scores = { thieves: 0, security: 0 }   // thieves: paintings delivered
     this.winner = null
     for (const [pid] of this.paintings) this.paintings.set(pid, { id: pid, state: 'original', exposed: false, fakeQuality: 0 })
     for (const p of this.players.values()) {
@@ -211,6 +220,23 @@ export class Room {
 
   nearBench(p, range = 3.2) {
     return BENCHES.find(b => dist(p.x, p.z, b.pos[0], b.pos[1]) < range) || null
+  }
+
+  setSettings(id, patch) {
+    if (id !== this.hostId) return { error: 'Only the host sets the round rules' }
+    if (this.state === 'playing') return { error: 'The round already started' }
+    const st = this.settings
+    for (const k of ['minutes', 'paintings', 'guards', 'likeness']) {
+      if (patch[k] !== undefined) st[k] = Math.max(1, Math.min(60, Math.round(Number(patch[k]) || st[k])))
+    }
+    if (patch.cutDifficulty === 'easy' || patch.cutDifficulty === 'hard') st.cutDifficulty = patch.cutDifficulty
+    if (typeof patch.showItems === 'boolean') st.showItems = patch.showItems
+    this.duration = st.minutes * 60
+    this.timeLeft = this.duration
+    this.targetCount = st.paintings
+    this.target = st.paintings
+    this.pushEvent({ type: 'settings', settings: st })
+    return { ok: true, settings: st }
   }
 
   act(id, msg) {
@@ -418,7 +444,11 @@ export class Room {
     for (const n of this.npcs) this.tickNpc(n, dt)
 
     if (!this.winner) {
-      if (this.scores.thieves >= this.target) this.end('thieves')
+      const delivered = this.scores.thieves || 0
+      const left = [...this.paintings.values()].filter(x => x.state === 'original' || x.state === 'cut').length
+      const carried = [...this.players.values()].filter(p => p.carrying).length
+      if (delivered >= this.targetCount) this.end('thieves')
+      else if (delivered + left + carried < this.targetCount) this.end('security')
       else if (this.timeLeft <= 0) this.end('security')
     }
   }
@@ -428,7 +458,7 @@ export class Room {
     const st = this.paintings.get(p.carrying)
     if (!paint || !st) { p.carrying = null; return }
     st.state = 'stolen'; st.exposed = false
-    this.scores.thieves += paint.value
+    this.scores.thieves = (this.scores.thieves || 0) + 1
     p.stats.banked++
     p.stats.value += paint.value
     p.carrying = null
@@ -476,7 +506,8 @@ export class Room {
       code: this.code,
       timeLeft: Math.round(this.timeLeft * 10) / 10,
       duration: this.duration,
-      target: this.target,
+      target: this.targetCount,
+      settings: this.settings,
       scores: this.scores,
       winner: this.winner,
       players: [...this.players.values()].map(p => ({

@@ -29,6 +29,7 @@ export class SocketTransport implements Transport {
   setReady(ready: boolean) { this.socket.emit('ready', { ready }) }
   startMatch() { this.socket.emit('start') }
   rematch() { this.socket.emit('rematch') }
+  sendSettings(patch: Record<string, unknown>) { this.socket.emit('settings', patch) }
   sendInput(x: number, z: number, yaw: number, run: boolean) { this.socket.emit('input', { x, z, yaw, run }) }
   sendAction(kind: string, payload: Record<string, unknown> = {}) { this.socket.emit('act', { kind, ...payload }) }
   close() { this.socket.close() }

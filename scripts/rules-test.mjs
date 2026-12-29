@@ -132,7 +132,7 @@ const fresh = () => {
   t.x = 0; t.z = 11.8
   res = act(r, 't1', { kind: 'throw' })
   ok('throwing the roll into the van banks it', !res.error && t.carrying === null, JSON.stringify(res))
-  ok('and the score moves', r.scores.thieves === paint.value, `${r.scores.thieves} vs ${paint.value}`)
+  ok('and the delivered count moves', r.scores.thieves === 1, `delivered ${r.scores.thieves}`)
 }
 
 

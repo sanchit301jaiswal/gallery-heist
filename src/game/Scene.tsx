@@ -291,7 +291,7 @@ function Controller({
 }
 
 /* ------------------------------------------------------------ interaction */
-const DURATION: Record<string, number> = { photo: 1.5, swap: 2.3, inspect: 2.1, restore: 3.0, arrest: 0 }
+const DURATION: Record<string, number> = { photo: 1.6, cut: 2.8, tape: 2.2, arrest: 0 }
 
 // paintings carry [x,y,z]; benches and other props carry [x,z]
 function flatZ(pos: number[]) { return pos.length > 2 ? pos[2] : pos[1] }
