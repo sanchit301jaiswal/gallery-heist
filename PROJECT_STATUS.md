@@ -28,8 +28,10 @@ character is generated in code at runtime.
 | Graphics presets LOW/MEDIUM/HIGH | **working** — shadows, env map, dome, dust, pixel ratio |
 | Procedural audio | **working** — ambient drone, footsteps, shutter, alerts |
 | Crowd cover + suspicion balance | **working** — crowd size scales with the roster; cover blunts arrest |
+| Audio (specialist module) | **integrated** — 19 synthesised cues behind a shim, ambience ducks under events |
 | Post-processing (bloom, SSAO) | **working at MEDIUM/HIGH** — falls back to forward rendering on failure |
-| Camera + feedback feel | **working** — damped follow, run FOV, shake, flash, suspicion vignette |
+| Camera + feedback feel | **working** — damped follow, run FOV, shake, flash, suspicion vignette, wall occlusion pull-in |
+| Art direction | **Natural History Museum** — terracotta brick, arcaded walls, glazed barrel vault, terrazzo floor |
 | Automated browser multiplayer test | **working** — two Chrome processes + a node bot, 10/10 checks |
 | Production build (single process) | **working** — e2e passes against dist on :3001 |
 | Static host-authoritative build (PeerJS) | **working** — 5/5, two browsers, no server |
@@ -70,6 +72,9 @@ See TEST_RESULTS.md for the exact output of the last run.
 
 ## Known gaps / honest risks
 
+- The arcade is an upper-level blind arcade (3.2 m up), not a full-height walk-through arcade:
+  the paintings need the wall at eye level. Carved detail (corbels, balustrade, string courses)
+  is approximated, not modelled.
 - **Performance on real hardware is unmeasured.** The test box renders in software at a
   few FPS. The 20 Hz simulation is decoupled from the frame rate so the game stays
   correct, but nobody has yet confirmed 60 FPS on a normal GPU.

@@ -85,6 +85,18 @@ when the crowd moves away and the arrest then succeeds; suspicion fades 8.0 in 2
 versus 29.0 in the same 2 s in a crowd of 3. Crowd size scales with the roster: 8 visitors
 at 2 players, 20 at 8 players.
 
+## 2f. Security loop through the real UI - `node scripts/ui-security.mjs`
+
+**4/4.** Joined as security, walked to a north-gallery painting, the HUD prompt read
+"Inspect the work", holding E completed the 2.1 s action and the toast reported
+"Authentic work"; standing next to the thief with zero suspicion produced no arrest prompt.
+
+## 2g. Smoke test after module integration - `node scripts/smoke.mjs`
+
+**Pass.** Loads the built bundle, creates a room, a bot joins, the match starts, 2 players and
+8 visitors are in the snapshot, zero page errors. Run after dropping in the audio module and
+after every art-direction change.
+
 ## 3. Visual checks
 
 Screenshots were inspected, not just captured. This is how the following were found and
@@ -100,5 +112,9 @@ black at LOW quality with no environment map, and a spawn point inside a pedesta
 - The forgery minigame and the arrest/inspect flows through the real UI (rules are tested;
   the UI path is not).
 - Any deployment, because no host credentials exist yet.
+- The audio module on real speakers. Its own specialist measured 14/14 checks on captured PCM;
+  nobody has listened to the in-game mix, so the balance is unjudged by ear.
+- The arrest prompt with real evidence through the UI. The arrest rule itself is covered in the
+  rules test including crowd cover; the prompt path is the same code as inspect.
 - Frame time with post-processing enabled. Bloom and SSAO initialise and render correctly in
   the screenshots at HIGH; the software renderer here cannot tell us what they cost on a GPU.
