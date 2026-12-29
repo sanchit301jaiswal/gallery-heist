@@ -11,12 +11,15 @@ export const input = {
   jumpPressed: false,
   sitPressed: false,
   stareHeld: false,
-  strollToggled: false
+  strollToggled: false,
+  // the item bar: 1/2/3 pick a slot, X drops what is in the picked one
+  slotPressed: 0,
+  dropPressed: false
 }
 
 const MOVE_KEYS = new Set([
   'w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift',
-  ' ', 'c', 'f', 'q'
+  ' ', 'c', 'f', 'q', '1', '2', '3', 'x'
 ])
 
 export function initInput(el: HTMLElement) {
@@ -29,6 +32,8 @@ export function initInput(el: HTMLElement) {
       if (k === 'f' && !input.keys.has('f')) input.sitPressed = true
       if (k === 'c' && !input.keys.has('c')) input.strollToggled = true
       if (k === 'q') input.stareHeld = true
+      if (k === '1' || k === '2' || k === '3') input.slotPressed = Number(k)
+      if (k === 'x' && !input.keys.has('x')) input.dropPressed = true
       input.keys.add(k)
       if (k !== 'e') e.preventDefault()
     }

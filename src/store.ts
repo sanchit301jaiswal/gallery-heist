@@ -1,5 +1,6 @@
 // @ts-ignore
 import { PAINTINGS, ESCAPE, CELL, BENCHES, VAN } from '../shared/world.js'
+import { ITEM_TYPES, CONTAINERS, SLOTS } from '../shared/items.js'
 import { getTransport } from './net'
 import { shake, flash, pulse, duck as fxDuck } from './game/fx'
 import { sfx, setAmbience } from './game/audio'
@@ -11,7 +12,9 @@ export const net = getTransport()
 
 export const live = {
   snap: null as Snapshot | null,
-  priv: { photos: [], forgeries: {}, carrying: null } as PrivateState,
+  priv: { photos: [], forgeries: {}, carrying: null, items: [], digits: [], sel: 0 } as PrivateState,
+  /** which slot the item bar has picked (1/2/3); X drops this one */
+  sel: 0,
   myId: '' as string,
   code: '' as string,
   status: 'connecting' as 'connecting' | 'connected' | 'disconnected',
@@ -60,6 +63,11 @@ export function pushToast(text: string, tone = 'info') {
   }, 3600)
 }
 
+export function setSel(i: number) {
+  live.sel = Math.max(0, Math.min(SLOTS - 1, i | 0))
+  bump()
+}
+
 export function clearError() { live.error = ''; bump() }
 
 // debug hook for automated tests
@@ -68,6 +76,9 @@ if (typeof window !== 'undefined') {
   const g: any = ((window as any).__ggh = live)
   g.net = net
   g.paintings = PAINTINGS
+  g.items = CONTAINERS
+  g.slots = SLOTS
+  g.itemTypes = ITEM_TYPES
   g.van = ESCAPE
   g.vanBody = VAN
   g.aim = aim
@@ -101,7 +112,7 @@ net.on((e) => {
     live.myId = ''
     live.code = ''
     live.error = e.message
-    live.priv = { photos: [], forgeries: {}, carrying: null }
+    live.priv = { photos: [], forgeries: {}, carrying: null, items: [], digits: [], sel: 0 }
     try { sessionStorage.removeItem('ggh_seat') } catch {}
     pushToast(e.message, 'warn')
     bump()
@@ -163,6 +174,30 @@ function handleEvent(ev: GameEvent) {
       sfx[ev.winner === 'thieves' ? 'fail' : 'success']()
       setAmbience(0.25)
       fxDuck(1)
+      break
+    case 'take':
+      if (ev.id === live.myId) pushToast(`Picked up the ${ITEM_TYPES[ev.type as string]?.name || 'item'}`, 'good')
+      break
+    case 'drop':
+      if (ev.id === live.myId) pushToast(`Dropped the ${ITEM_TYPES[ev.type as string]?.name || 'item'}`, 'info')
+      break
+    case 'search': {
+      const found = (ev.found as string[]) || []
+      if (ev.id === live.myId) {
+        pushToast(found.length
+          ? `Found ${found.map(t => ITEM_TYPES[t]?.name || t).join(', ')}`
+          : 'Nothing in there', found.length ? 'good' : 'info')
+      }
+      break
+    }
+    case 'unlock': {
+      const who = nameOf(ev.id)
+      pushToast(`${who} opened the ${ev.lock === 'vault' ? 'vault' : 'security office'}`, 'warn')
+      if (ev.id === live.myId) sfx.success()
+      break
+    }
+    case 'note':
+      if (ev.id === live.myId) pushToast(`DIGIT ${ev.pos} = ${ev.digit} pinned`, 'good')
       break
     case 'start':
       sfx.click()

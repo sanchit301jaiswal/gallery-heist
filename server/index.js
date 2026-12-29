@@ -40,11 +40,12 @@ setInterval(() => {
       io.to(code).emit('state', snap)
       if (events.length) io.to(code).emit('events', events)
       for (const [id, p] of room.players) {
-        const priv = JSON.stringify({ ph: p.photos, fo: p.forgeries, ca: p.carrying })
+        const privObj = room.privateFor(id)
+        const priv = JSON.stringify(privObj)
         if (p._privCache !== priv) {
           p._privCache = priv
           const sock = io.sockets.sockets.get(id)
-          if (sock) sock.emit('me', { photos: p.photos, forgeries: p.forgeries, carrying: p.carrying })
+          if (sock) sock.emit('me', privObj)
         }
         if (p.disconnected && now - p.disconnectedAt > 60000) room.removePlayer(id)
       }

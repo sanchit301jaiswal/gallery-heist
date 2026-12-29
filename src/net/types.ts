@@ -31,6 +31,10 @@ export interface PlayerView {
   cell: CellView | null
   photos: number
   forgeries: number
+  /** what is in the three slots, in order (item type ids) */
+  items: string[]
+  /** how many slots this player has */
+  slots: number
   /** what the body is doing; the server owns it, the client renders it */
   posture: 'stand' | 'stroll' | 'sit' | 'stare'
   /** 0..1 through a jump, 0 with the feet down */
@@ -65,6 +69,25 @@ export interface PlayerTell {
   strolling: boolean
   seated: boolean
   staring: boolean
+}
+
+export interface ItemView {
+  id: string
+  type: string
+  x: number
+  z: number
+  /** the drawer it is still sitting in, or null once it is out in the world */
+  container: string | null
+}
+
+export interface ContainerView {
+  id: string
+  searched: boolean
+}
+
+export interface LockView {
+  id: string
+  open: boolean
 }
 
 export interface CrowdView {
@@ -104,6 +127,10 @@ export interface Snapshot {
   paintings: PaintingView[]
   /** rolls dropped or thrown short: recoverable, never lost */
   loose: LooseRoll[]
+  /** tools on the floor or in a drawer somebody has opened */
+  items: ItemView[]
+  containers: ContainerView[]
+  locks: LockView[]
   /** the crowd is deterministic: seed + count + clock is the whole state */
   crowd: CrowdView
   /** kept for older clients; the crowd above replaces it */
@@ -128,6 +155,10 @@ export interface PrivateState {
   photos: string[]
   forgeries: Record<string, number>
   carrying: string | null
+  items: string[]
+  /** keypad digits pinned to the HUD: one note reveals one position */
+  digits: { pos: number; digit: string }[]
+  sel: number
 }
 
 export interface InputExtra {

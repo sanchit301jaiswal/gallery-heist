@@ -753,8 +753,12 @@ export function Museum({
       {ROOMS.map((r: any) => <FloorPiece key={r.id} rect={r.rect} base={base} />)}
       {ROOMS.filter((r: any) => r.id !== 'atrium').map((r: any) => <Carpet key={r.id} rect={r.rect} />)}
       <Walls mats={mats} q={q} />
-      <Arcade axis="z" fixed={-8.7} from={-25.6} to={-10.2} facing={1} mats={mats} />
-      <Arcade axis="z" fixed={8.7} from={-25.6} to={-10.2} facing={-1} mats={mats} />
+      {/* the north gallery arcades stop either side of the two doorways
+          (z -17.6..-15.2) so the vault and office doors open into a clear bay */}
+      <Arcade axis="z" fixed={-8.7} from={-25.6} to={-18.2} facing={1} mats={mats} />
+      <Arcade axis="z" fixed={-8.7} from={-14.6} to={-10.2} facing={1} mats={mats} />
+      <Arcade axis="z" fixed={8.7} from={-25.6} to={-18.2} facing={-1} mats={mats} />
+      <Arcade axis="z" fixed={8.7} from={-14.6} to={-10.2} facing={-1} mats={mats} />
       <Arcade axis="z" fixed={-8.7} from={10.2} to={25.6} facing={1} mats={mats} />
       <Arcade axis="z" fixed={8.7} from={10.2} to={25.6} facing={-1} mats={mats} />
       <Arcade axis="x" fixed={-8.7} from={10.2} to={25.6} facing={1} mats={mats} />

@@ -1,4 +1,11 @@
-export type TargetKind = 'photo' | 'cut' | 'tape' | 'forge' | 'throw' | 'load' | 'drop' | 'pickup' | 'arrest' | 'lockup' | 'charge'
+export type TargetKind =
+  | 'photo' | 'cut' | 'tape' | 'forge' | 'throw' | 'arrest' | 'lockup' | 'charge'
+  // the van: load a roll at the doors, or put one down
+  | 'load' | 'drop' | 'pickup'
+  // tools in the world
+  | 'search' | 'take' | 'unlock'
+  // the thing you are looking at needs an item you are not carrying
+  | 'need'
 
 export interface Target {
   kind: TargetKind

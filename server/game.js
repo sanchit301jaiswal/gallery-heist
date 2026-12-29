@@ -4,6 +4,8 @@ import {
   throwPath, resolveCollision, clampWorld
 } from '../shared/world.js'
 import { createCrowd, stepCrowd, coverAt, flowAt, nearestSeat } from '../shared/crowd.js'
+import { SLOTS, ITEM_TYPES, CONTAINERS, CONTAINER_BY_ID, CODE_LENGTH } from '../shared/items.js'
+import { LOCKS, lockAt } from '../shared/locks.js'
 
 const COLORS = [
   '#c8553d', '#2f7d8c', '#8e6bbf', '#d9a441', '#4b8f5e',
@@ -62,6 +64,12 @@ export class Room {
     this.crowd = null
     this.crowdSeed = 0
     this.npcs = []
+    this.locks = new Map()
+    this.openLocks = new Set()
+    this.items = new Map()
+    this.containers = new Map()
+    this.keypadCode = []
+    this.resetItems()
     this.spawnCrowd()
     this.events = []
     this.createdAt = Date.now()
@@ -105,6 +113,8 @@ export class Room {
       exposedAt: 0, lastAction: 0, photos: [], forgeries: {}, cut: {},
       wrongArrests: 0, arrestsLeft: WRONG_ARREST_LIMIT, chargeAt: 0, carryingPlayer: null,
       carrying: null, detained: 0, cell: null,
+      // what is in the three slots, and the keypad digits pinned to the HUD
+      items: [], digits: [], itemSel: 0,
       // blend verbs + the behaviour a guard can actually see
       posture: 'stand', stroll: false, jumpT: 0, seat: null, flowDot: 1, againstFlow: false,
       stats: { banked: 0, value: 0, arrests: 0, found: 0, restored: 0, photos: 0, forgeriesMade: 0 }
@@ -173,6 +183,7 @@ export class Room {
 
   resetRound() {
     this.spawnCrowd()
+    this.resetItems()
     this.timeLeft = this.duration
     this.scores = { thieves: 0, security: 0 }   // thieves: paintings delivered
     this.winner = null
@@ -181,6 +192,7 @@ export class Room {
     for (const p of this.players.values()) {
       p.exposedAt = 0; p.photos = []; p.forgeries = {}; p.cut = {}; p.carrying = null; p.detained = 0; p.cell = null
       p.wrongArrests = 0; p.arrestsLeft = WRONG_ARREST_LIMIT; p.carryingPlayer = null
+      p.items = []; p.digits = []; p.itemSel = 0
       p.stats = { banked: 0, value: 0, arrests: 0, found: 0, restored: 0, photos: 0, forgeriesMade: 0 }
       const spawns = SPAWNS[p.team] || SPAWNS.thief
       const s = spawns[Math.floor(Math.random() * spawns.length)]
@@ -200,6 +212,79 @@ export class Room {
     const e = this.events
     this.events = []
     return e
+  }
+
+  // --- tools, drawers and doors --------------------------------------------
+  /**
+   * Lay the tools out again. Every item is an instance with a stable id, so a
+   * dropped camera stays the same camera when someone else picks it up, and the
+   * round can be reset by rebuilding the map. The keypad code is rolled once
+   * here; the sticky notes carry one digit each.
+   */
+  resetItems() {
+    this.items = new Map()
+    this.containers = new Map()
+    this.keypadCode = Array.from({ length: CODE_LENGTH }, () => String(1 + Math.floor(Math.random() * 8)))
+    for (const def of CONTAINERS) {
+      const box = { id: def.id, searched: false, itemIds: [] }
+      this.containers.set(def.id, box)
+      for (const type of def.items) {
+        const id = 'i-' + def.id + '-' + box.itemIds.length
+        this.items.set(id, { id, type, container: def.id, x: def.pos[0], z: def.pos[1], holder: null, digit: null, pos: 0 })
+        box.itemIds.push(id)
+      }
+    }
+    // one digit per note, in the order the notes were laid out
+    let pos = 0
+    for (const it of this.items.values()) {
+      if (it.type !== 'note') continue
+      it.pos = pos + 1
+      it.digit = this.keypadCode[pos] || '0'
+      pos++
+    }
+    this.locks = new Map(LOCKS.map(l => [l.id, { id: l.id, open: false }]))
+    this.openLocks = new Set()
+  }
+
+  hasItem(p, type) {
+    return p.items.some(id => this.items.get(id)?.type === type)
+  }
+
+  /** how many slots are in use: held items, plus the rolled canvas in your arms */
+  usedSlots(p) {
+    return p.items.length + (p.carrying ? 1 : 0)
+  }
+
+  itemView(it) {
+    return {
+      id: it.id, type: it.type,
+      x: Math.round(it.x * 100) / 100, z: Math.round(it.z * 100) / 100,
+      container: it.container || null
+    }
+  }
+
+  /** drop an item out of the inventory at the player's feet */
+  dropItem(p, slot) {
+    const i = Math.max(0, Math.min(p.items.length - 1, slot | 0))
+    const id = p.items[i]
+    if (!id) return null
+    const it = this.items.get(id)
+    p.items.splice(i, 1)
+    if (!it) return null
+    const ahead = moveTo(p.x, p.z, Math.sin(p.yaw) * 0.75, Math.cos(p.yaw) * 0.75, 0.3, this.openLocks)
+    it.holder = null
+    it.container = null
+    it.x = ahead.x
+    it.z = ahead.z
+    return it
+  }
+
+  removeItem(it) {
+    this.items.delete(it.id)
+    const c = it.container ? this.containers.get(it.container) : null
+    if (c) c.itemIds = c.itemIds.filter(id => id !== it.id)
+    it.holder = null
+    it.container = null
   }
 
   // --- input ---------------------------------------------------------------
@@ -287,6 +372,7 @@ export class Room {
 
     if (kind === 'photo') {
       if (p.team !== 'thief') return { error: 'Only thieves photograph the collection' }
+      if (!this.hasItem(p, 'camera')) return { error: 'You need a camera for that' }
       const paint = this.nearestPainting(p, 3.0)
       if (!paint) return { error: 'No painting in reach' }
       const st = this.paintings.get(paint.id)
@@ -300,6 +386,7 @@ export class Room {
       res = { ok: true, painting: paint.id }
     } else if (kind === 'forge') {
       if (p.team !== 'thief') return { error: 'Only thieves forge' }
+      if (!this.hasItem(p, 'paints')) return { error: 'You need paint supplies for that' }
       const bench = this.nearBench(p)
       if (!bench) return { error: 'Stand at a conservation table to forge' }
       if (p.carrying) return { error: 'Your hands are full' }
@@ -315,12 +402,16 @@ export class Room {
     } else if (kind === 'cut') {
       // cutting the original out of its frame: the loudest thing a thief does
       if (p.team !== 'thief') return { error: 'Only thieves cut the works' }
+      if (!this.hasItem(p, 'knife')) return { error: 'You need a utility knife for that' }
       const paint = this.nearestPainting(p, 3.1)
       if (!paint) return { error: 'No painting in reach' }
       if (p.carrying) return { error: 'You are already carrying a roll' }
       const st = this.paintings.get(paint.id)
       if (st.state !== 'original') return { error: 'That frame is already empty' }
       if (!p.forgeries[paint.id]) return { error: 'You need a forgery to leave in its place' }
+      // the rolled canvas takes a slot, the way it does in the reference: you
+      // have to make room for the work before you cut it out
+      if (this.usedSlots(p) >= SLOTS) return { error: 'No room for the roll. Press X to drop something.' }
       st.state = 'cut'; st.exposed = false
       p.carrying = paint.id
       p.cut[paint.id] = true
@@ -330,6 +421,7 @@ export class Room {
       res = { ok: true, carrying: paint.id }
     } else if (kind === 'tape') {
       if (p.team !== 'thief') return { error: 'Only thieves tape the forgeries in' }
+      if (!this.hasItem(p, 'tape')) return { error: 'You need tape for that' }
       const paint = this.nearestPainting(p, 3.1)
       if (!paint) return { error: 'No painting in reach' }
       const st = this.paintings.get(paint.id)
@@ -370,9 +462,18 @@ export class Room {
         res = { ok: true, banked: false, land: spot }
       }
     } else if (kind === 'drop') {
-      // set it down where you stand: recoverable, and quiet
+      // two different things can be in your hands: a rolled canvas, or a tool
+      // in one of the three slots. A canvas wins, because that is what the
+      // thief is holding in front of him.
+      if (!p.carrying) {
+        const it = this.dropItem(p, Number(msg.slot) || 0)
+        if (!it) return { error: 'That slot is empty' }
+        p.lastAction = now
+        this.pushEvent({ type: 'drop', id, item: it.id, kind: it.type, type: it.type, x: it.x, z: it.z })
+        res = { ok: true }
+        return res
+      }
       if (p.team !== 'thief') return { error: 'Only thieves rob the gallery' }
-      if (!p.carrying) return { error: 'Your hands are empty' }
       const painting = p.carrying
       let ax = Number(msg.x) || 0, az = Number(msg.z) || 0
       const am = Math.hypot(ax, az)
@@ -472,6 +573,60 @@ export class Room {
       p.chargeAt = now
       p.lastAction = now
       this.pushEvent({ type: 'free', id: p.id, target: mate.id, x: mate.x, z: mate.z })
+      res = { ok: true }
+    } else if (kind === 'search') {
+      // opening a drawer is a world action, not a private one: once it is open
+      // everyone can see what is inside it
+      const c = this.containers.get(msg.container)
+      const def = CONTAINER_BY_ID[msg.container]
+      if (!c || !def) return { error: 'Nothing to search there' }
+      if (dist(p.x, p.z, def.pos[0], def.pos[1]) > 2.8) return { error: 'Get closer to search it' }
+      if (c.searched) return { error: 'You already searched that' }
+      c.searched = true
+      p.lastAction = now
+      p.exposedAt = now           // rooting through the furniture is a tell
+      const found = c.itemIds.map(id => this.items.get(id)).filter(Boolean)
+      this.pushEvent({ type: 'search', id, container: c.id, found: found.map(it => it.type) })
+      res = { ok: true, found: found.map(it => it.type) }
+    } else if (kind === 'take') {
+      const it = this.items.get(msg.item)
+      if (!it) return { error: 'That is gone' }
+      if (it.holder) return { error: 'Someone else has that' }
+      if (it.container) {
+        const c = this.containers.get(it.container)
+        if (!c || !c.searched) return { error: 'Search it first' }
+      }
+      if (dist(p.x, p.z, it.x, it.z) > 2.8) return { error: 'Too far away' }
+      const def = ITEM_TYPES[it.type]
+      if (!def) return { error: 'Unknown item' }
+      if (def.slot && this.usedSlots(p) >= SLOTS) return { error: 'No free slot. Press X to drop something.' }
+      if (!def.slot) {
+        // the sticky note pins its digit to the HUD and takes no slot
+        p.digits.push({ pos: it.pos, digit: it.digit })
+        this.removeItem(it)
+        p.lastAction = now
+        this.pushEvent({ type: 'note', id, pos: it.pos, digit: it.digit })
+        return { ok: true, digit: it.digit, pos: it.pos }
+      }
+      it.holder = id
+      it.container = null
+      p.items.push(it.id)
+      p.lastAction = now
+      this.pushEvent({ type: 'take', id, item: it.id, kind: it.type, type: it.type })
+      res = { ok: true, type: it.type }
+    } else if (kind === 'unlock') {
+      const def = LOCKS.find(l => l.id === msg.lock)
+      const lock = this.locks.get(msg.lock)
+      if (!def || !lock) return { error: 'No such door' }
+      if (lock.open) return { error: 'That door is already open' }
+      const at = lockAt(def)
+      if (dist(p.x, p.z, at.x, at.z) > 3.2) return { error: 'Get to the door' }
+      if (!this.hasItem(p, def.item)) return { error: `You need a ${ITEM_TYPES[def.item].name.toLowerCase()}` }
+      lock.open = true
+      this.openLocks.add(def.id)
+      p.lastAction = now
+      p.exposedAt = now           // working a lock is a tell
+      this.pushEvent({ type: 'unlock', id, lock: def.id, item: def.item })
       res = { ok: true }
     } else {
       return { error: 'Unknown action' }
@@ -590,7 +745,7 @@ export class Room {
       p.moving = moving
       if (moving) {
         const spd = p.stroll && !p.run ? STROLL_SPEED : p.run ? RUN_SPEED : WALK_SPEED
-        const np = moveTo(p.x, p.z, p.ix * spd * dt, p.iz * spd * dt, PLAYER_RADIUS)
+        const np = moveTo(p.x, p.z, p.ix * spd * dt, p.iz * spd * dt, PLAYER_RADIUS, this.openLocks)
         p.x = np.x; p.z = np.z
         p.yaw = Math.atan2(p.ix, p.iz)
       }
@@ -722,11 +877,22 @@ export class Room {
           staring: p.posture === 'stare'
         },
         photos: p.photos.length, forgeries: Object.keys(p.forgeries).length,
+        // what a teammate is carrying is public: the reference shows it under
+        // each portrait, and it is how a crew knows who has the knife
+        items: p.items.map(id => this.items.get(id)?.type).filter(Boolean),
+        slots: SLOTS,
         stats: p.stats
       })),
       paintings: [...this.paintings.values()],
       // rolls out of their frames, lying where they were dropped or missed
       loose: this.loose.map(r => ({ painting: r.painting, x: r.x, z: r.z })),
+      // tools on the floor or in a drawer somebody has opened. An unsearched
+      // drawer ships nothing, so the snapshot cannot be read for loot.
+      items: [...this.items.values()]
+        .filter(it => !it.holder && (!it.container || this.containers.get(it.container)?.searched))
+        .map(it => this.itemView(it)),
+      containers: [...this.containers.values()].map(c => ({ id: c.id, searched: c.searched })),
+      locks: [...this.locks.values()].map(l => ({ id: l.id, open: l.open })),
       // the crowd ships as a seed, not a hundred positions: ~6 KB/s saved per
       // client at 20 Hz, and the visitors animate at full frame rate anyway
       crowd: { seed: this.crowdSeed, count: this.crowd ? this.crowd.count : 0, t: Math.round((this.crowd ? this.crowd.t : 0) * 100) / 100 },
@@ -737,7 +903,11 @@ export class Room {
   /** private view for one player: photos + forgery quality */
   privateFor(id) {
     const p = this.players.get(id)
-    if (!p) return { photos: [], forgeries: {} }
-    return { photos: p.photos, forgeries: p.forgeries, carrying: p.carrying }
+    if (!p) return { photos: [], forgeries: {}, carrying: null, items: [], digits: [], sel: 0 }
+    return {
+      photos: p.photos, forgeries: p.forgeries, carrying: p.carrying,
+      items: p.items.map(i => this.items.get(i)?.type).filter(Boolean),
+      digits: p.digits, sel: p.itemSel || 0
+    }
   }
 }

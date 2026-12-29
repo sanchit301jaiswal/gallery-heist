@@ -197,9 +197,11 @@ await routeTo(target.x, target.z - 1.7)
 await sleep(300)
 const cutPrompt = (await st()).prompt
 check('the frame offers the cut', /cut/i.test(cutPrompt), cutPrompt)
+console.log('  prompt before opening the cut:', JSON.stringify(cutPrompt))
 await page.keyboard.press('e')
 for (let i = 0; i < 40; i++) { if (await page.evaluate(() => !!document.querySelector('.cut-svg'))) break; await sleep(200) }
 await sleep(800)
+console.log('  overlay present after E:', await page.evaluate(() => !!document.querySelector('.cut-svg')))
 const knife = async () => {
   const box = await page.evaluate(() => {
     const el = document.querySelector('.cut-svg')
@@ -207,7 +209,8 @@ const knife = async () => {
     const r = el.getBoundingClientRect()
     return { x: r.x, y: r.y, w: r.width, h: r.height }
   })
-  if (!box) return false
+  if (!box) { console.log('  no .cut-svg on screen'); return false }
+  console.log('  cut overlay', JSON.stringify(box))
   const sx = box.w / 660, sy = box.h / 470
   const P = (x, y) => [box.x + x * sx, box.y + y * sy]
   const edges = [[[30, 30], [630, 30]], [[630, 30], [630, 440]], [[630, 440], [30, 440]], [[30, 440], [30, 30]]]
@@ -217,6 +220,7 @@ const knife = async () => {
     await page.mouse.down(); await sleep(120)
     for (let i = 1; i <= 14; i++) { await page.mouse.move(x1 + (x2 - x1) * (i / 14), y1 + (y2 - y1) * (i / 14)); await sleep(55) }
     await page.mouse.up(); await sleep(450)
+    console.log('  edge', JSON.stringify(a), '->', (await page.evaluate(() => document.querySelector('.cut-foot')?.textContent?.replace(/\s+/g, ' ') || 'overlay closed')).slice(0, 70))
   }
   return true
 }

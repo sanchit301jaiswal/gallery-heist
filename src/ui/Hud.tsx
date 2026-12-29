@@ -4,6 +4,7 @@ import { interaction, aim } from '../game/interact'
 import { fx } from '../game/fx'
 // @ts-ignore
 import { PAINTINGS, ROOMS, VAN } from '../../shared/world.js'
+import { ITEM_TYPES, SLOTS } from '../../shared/items.js'
 
 function fmt(s: number) {
   const m = Math.floor(s / 60)
@@ -89,6 +90,7 @@ export function Hud() {
             <div key={p.id} className={'rrow ' + p.team + (p.id === live.myId ? ' me' : '')}>
               <span className="dot" style={{ background: p.color }} />
               <span className="rn">{p.name}</span>
+              <span className="ri">{(p.items || []).map(t => ITEM_TYPES[t]?.short).filter(Boolean).join('·')}</span>
               <span className="rs">
                 {p.team === 'thief' ? `${p.stats.value}` : `${p.stats.arrests}⚑`}
               </span>
@@ -97,9 +99,25 @@ export function Hud() {
         </div>
       </div>
 
+      <ItemBar me={me} />
+
+      {(me.team === 'thief' || live.priv.digits.length > 0) && (
+        <div className="codes">
+          {[1, 2, 3].map(pos => {
+            const d = live.priv.digits.find(x => x.pos === pos)
+            return (
+              <div key={pos} className={'code' + (d ? ' on' : '')}>
+                <i>DIGIT {pos}</i>
+                <b>{d ? d.digit : '?'}</b>
+              </div>
+            )
+          })}
+        </div>
+      )}
+
       {t && (
         <div className="prompt">
-          <div className="prompt-key">E</div>
+          <div className={'prompt-key' + (t.kind === 'need' ? ' need' : '')}>{t.kind === 'need' ? '!' : 'E'}</div>
           <div className="prompt-body">
             <div className="prompt-label">{t.label}</div>
             <div className="prompt-hint">{t.hint}</div>
@@ -137,6 +155,19 @@ export function Hud() {
         }}
       />
 
+      {interaction.active && t?.kind === 'photo' && (
+        <div className="viewfinder">
+          <div className="vf-corner tl" /><div className="vf-corner tr" />
+          <div className="vf-corner bl" /><div className="vf-corner br" />
+          <div className="vf-frame" style={{ opacity: 0.25 + interaction.progress * 0.5 }} />
+          <div className="vf-top"><span className="vf-rec">●</span> REC · {t.label.replace('Photograph the ', '')}</div>
+          <div className="vf-bottom">
+            <span>hold E to shoot</span>
+            <span className="vf-bar"><i style={{ width: `${interaction.progress * 100}%` }} /></span>
+          </div>
+        </div>
+      )}
+
       <div className="toasts">
         {toasts.map(x => <div key={x.id} className={'toast ' + x.tone}>{x.text}</div>)}
       </div>
@@ -145,6 +176,36 @@ export function Hud() {
         <span>{snap.code}</span>
         <span className="dim">WASD move · Shift sprint · E interact · Esc frees the mouse</span>
         <button className="link tiny" onClick={() => net.leaveRoom()}>leave</button>
+      </div>
+    </div>
+  )
+}
+
+function ItemBar({ me }: { me: any }) {
+  const slots = me.items || []
+  const n = me.slots || SLOTS
+  const roll = me.carrying
+  return (
+    <div className="itembar">
+      <div className="slots">
+        {Array.from({ length: n }).map((_, i) => {
+          const type = slots[i]
+          const def = type ? ITEM_TYPES[type] : null
+          const isRoll = !type && roll && i === slots.length
+          return (
+            <div key={i} className={'slot' + (live.sel === i ? ' sel' : '') + (def || isRoll ? ' has' : '')}>
+              <span className="slot-n">{i + 1}</span>
+              <span className="slot-ico" style={{ color: def?.tone || '#ffd08a' }}>
+                {def ? def.short : isRoll ? 'ROLL' : ''}
+              </span>
+              <span className="slot-name">{def ? def.name : isRoll ? 'Canvas Roll' : 'empty'}</span>
+            </div>
+          )
+        })}
+      </div>
+      <div className="slot-hint">
+        <b>1</b>–<b>3</b> select · <b>X</b> drop
+        {slots.length === 0 && !roll ? ' · search the drawers for tools' : ''}
       </div>
     </div>
   )

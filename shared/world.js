@@ -1,5 +1,7 @@
 // Shared world definition: layout, colliders, paintings, spawns.
 // Imported by both the authoritative server (node) and the client (vite).
+import { LOCK_ROOMS, LOCK_WALLS, DOOR_COLLIDERS } from './locks.js'
+import { CONTAINERS } from './items.js'
 
 export const WORLD = {
   ceiling: 7,
@@ -20,7 +22,9 @@ export const ROOMS = [
   { id: 'north', name: 'North Gallery', sub: 'The Old Masters', rect: [-9, -27, 9, -9] },
   { id: 'south', name: 'South Gallery', sub: 'Modern Works', rect: [-9, 9, 9, 27] },
   { id: 'east', name: 'East Gallery', sub: 'Sculpture Court', rect: [9, -9, 27, 9] },
-  { id: 'west', name: 'West Gallery', sub: 'Antiquities', rect: [-27, -9, -9, 9] }
+  { id: 'west', name: 'West Gallery', sub: 'Antiquities', rect: [-27, -9, -9, 9] },
+  // the two locked rooms, off the north gallery (see shared/locks.js)
+  ...LOCK_ROOMS.map(r => ({ id: r.id, name: r.name, rect: r.rect }))
 ]
 
 const T = 0.6
@@ -37,8 +41,12 @@ export const WALLS = [
   wall(-6, 9, 6, T), wall(6, 9, 6, T),
   wall(9, -6, T, 6), wall(9, 6, T, 6),
   wall(-9, -6, T, 6), wall(-9, 6, T, 6),
-  // north gallery shell
-  wall(0, -27, 18.6, T), wall(-9, -18, T, 18.6), wall(9, -18, T, 18.6),
+  // north gallery shell. The two side walls are split to leave a 2.4 m doorway
+  // at z -17.6..-15.2, one into the vault and one into the security office.
+  wall(0, -27, 18.6, T),
+  wall(-9, -22.45, T, 9.7), wall(-9, -11.95, T, 6.5),
+  wall(9, -22.45, T, 9.7), wall(9, -11.95, T, 6.5),
+  ...LOCK_WALLS,
   // south gallery shell
   wall(0, 27, 18.6, T), wall(-9, 18, T, 18.6), wall(9, 18, T, 18.6),
   // east gallery shell
@@ -190,6 +198,15 @@ function box(cx, cz, w, d) {
 
 export const COLLIDERS = [
   ...WALLS.map(w => ({ minX: w.minX, maxX: w.maxX, minZ: w.minZ, maxZ: w.maxZ, h: w.h })),
+  // the two doorways: solid until their lock is open (see resolveCollision)
+  ...DOOR_COLLIDERS,
+  // searchable furniture
+  ...CONTAINERS.map(c => {
+    const quarter = Math.abs(Math.abs(c.rotY) - Math.PI / 2) < 0.01
+    const w = quarter ? c.size[1] : c.size[0]
+    const d = quarter ? c.size[0] : c.size[1]
+    return box(c.pos[0], c.pos[1], w, d)
+  }),
   ...PEDESTALS.map(p => box(p.pos[0], p.pos[1], p.size[0], p.size[1])),
   // benches are rotated a quarter turn, so their collider swaps width/depth
   ...BENCHES.map(b => {
@@ -270,10 +287,11 @@ export const GALLERY_OF = (x, z) => {
 
 // --- collision -------------------------------------------------------------
 // Push a circle out of every box it overlaps. Two passes handles corners.
-export function resolveCollision(x, z, r) {
+export function resolveCollision(x, z, r, open = null) {
   for (let pass = 0; pass < 2; pass++) {
     for (let i = 0; i < COLLIDERS.length; i++) {
       const b = COLLIDERS[i]
+      if (b.lock && open && open.has(b.lock)) continue
       const cx = Math.max(b.minX, Math.min(x, b.maxX))
       const cz = Math.max(b.minZ, Math.min(z, b.maxZ))
       let dx = x - cx, dz = z - cz
@@ -304,10 +322,10 @@ export function clampWorld(x, z) {
   }
 }
 
-export function moveTo(x, z, dx, dz, r = PLAYER_RADIUS) {
+export function moveTo(x, z, dx, dz, r = PLAYER_RADIUS, open = null) {
   const nx = Math.max(-28, Math.min(28, x + dx))
   const nz = Math.max(-28, Math.min(28, z + dz))
-  return resolveCollision(nx, nz, r)
+  return resolveCollision(nx, nz, r, open)
 }
 
 /**

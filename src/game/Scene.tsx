@@ -14,9 +14,14 @@ import { envTexture } from './textures'
 import { QUALITY, type Quality, type QualityName } from './quality'
 import { axis, forwardFromYaw, initInput, input, rightFromYaw } from './input'
 import { interaction, clearInteraction, aim, clearAim, type Target } from './interact'
-import { live, myPlayer, net, setForgeOpen, setCutOpen } from '../store'
+import { live, myPlayer, net, setForgeOpen, setCutOpen, setSel, pushToast } from '../store'
+// @ts-ignore
+import { CONTAINERS, CONTAINER_BY_ID, ITEM_TYPES, SLOTS, containerLabel } from '../../shared/items.js'
+// @ts-ignore
+import { LOCKS, lockAt } from '../../shared/locks.js'
 import { sfx, setAmbientIntensity } from './audio'
 import { Effects } from './Effects'
+import { ItemWorld } from './items'
 import { fx, decayFx } from './fx'
 import type { PlayerView, Snapshot } from '../net/types'
 
@@ -140,6 +145,13 @@ function LocalBody({ playerPos, motionRef }: { playerPos: React.MutableRefObject
 }
 
 /* --------------------------------------------------------------- movement */
+/** the doorways that are standing open, for collision on this client too */
+function openLocks(): Set<string> {
+  const out = new Set<string>()
+  for (const l of (live.snap?.locks || [])) if (l.open) out.add(l.id)
+  return out
+}
+
 function Controller({
   playerPos, motionRef
 }: { playerPos: React.MutableRefObject<{ x: number; z: number }>; motionRef: React.MutableRefObject<Motion> }) {
@@ -241,7 +253,7 @@ function Controller({
 
       if (moving) {
         const spd = stroll ? STROLL_SPEED : run ? RUN_SPEED : WALK_SPEED
-        const np = moveTo(playerPos.current.x, playerPos.current.z, dx * spd * dt, dz * spd * dt)
+        const np = moveTo(playerPos.current.x, playerPos.current.z, dx * spd * dt, dz * spd * dt, 0.42, openLocks())
         dist.current += Math.hypot(np.x - playerPos.current.x, np.z - playerPos.current.z)
         playerPos.current.x = np.x
         playerPos.current.z = np.z
@@ -291,7 +303,7 @@ function Controller({
       let cx = px + Math.sin(cy) * Math.cos(cp) * dd
       let cz = pz + Math.cos(cy) * Math.cos(cp) * dd
       let cyy = 1.5 + Math.sin(cp) * dd
-      const res = moveTo(cx, cz, 0, 0, 0.4)
+      const res = moveTo(cx, cz, 0, 0, 0.4, openLocks())
       cx = res.x; cz = res.z
       // when the camera is pulled in tight, lift it a little so it looks over
       // the player's shoulder instead of into the wall behind them
@@ -352,6 +364,51 @@ function pickTarget(p: PlayerView, snap: Snapshot): Target | null {
   const x = p.x, z = p.z
   if (p.detained > 0) return null
   const dTo = (o: any) => Math.hypot(o.pos[0] - x, flatZ(o.pos) - z)
+  const has = (t: string) => (p.items || []).includes(t)
+  const slotsUsed = (p.items || []).length + (p.carrying ? 1 : 0)
+
+  // --- anything physical you can put in your hands ----------------------
+  // A tool on the floor or in an opened drawer beats the furniture it came
+  // from, so one press takes the camera and the next searches the next drawer.
+  let bestItem: any = null, bdItem = 2.7
+  for (const it of snap.items || []) {
+    const d = Math.hypot(it.x - x, it.z - z)
+    if (d < bdItem) { bdItem = d; bestItem = it }
+  }
+  if (bestItem) {
+    const def = ITEM_TYPES[bestItem.type]
+    const free = def?.slot === false || slotsUsed < (p.slots || SLOTS)
+    if (!free) {
+      return { kind: 'need', label: `${def?.name || 'Item'} — no free slot`, hint: 'press X to drop something first' }
+    }
+    return {
+      kind: 'take', id: bestItem.id,
+      label: `Take the ${def?.name || 'item'}`,
+      hint: def?.hint || 'press E'
+    }
+  }
+
+  let bestBox: any = null, bdBox = 2.9
+  for (const c of CONTAINERS as any[]) {
+    if (snap.containers?.find(k => k.id === c.id)?.searched) continue
+    const d = Math.hypot(c.pos[0] - x, c.pos[1] - z)
+    if (d < bdBox) { bdBox = d; bestBox = c }
+  }
+  if (bestBox) {
+    return { kind: 'search', id: bestBox.id, label: `Search ${containerLabel(bestBox.kind)}`, hint: 'press E' }
+  }
+
+  for (const l of LOCKS as any[]) {
+    const open = snap.locks?.find(k => k.id === l.id)?.open
+    if (open) continue
+    const at = lockAt(l)
+    if (Math.hypot(at.x - x, at.z - z) > 3.2) continue
+    const need = ITEM_TYPES[l.item]
+    if (has(l.item)) {
+      return { kind: 'unlock', id: l.id, label: `Unlock the ${l.short.toLowerCase()}`, hint: `press E · uses the ${need.name.toLowerCase()}` }
+    }
+    return { kind: 'need', label: `${l.short} — locked`, hint: `you need a ${need.name.toLowerCase()}` }
+  }
 
   if (p.team === 'thief') {
     // The van offers two ways to deliver, the way the reference game does: walk
@@ -381,6 +438,9 @@ function pickTarget(p: PlayerView, snap: Snapshot): Target | null {
     const bench = nearest(BENCHES as any[], x, z, 3.3)
     const canForge = !!bench && !p.carrying && priv.photos.some(id => priv.forgeries[id] === undefined)
     if (canForge && (!paint || dTo(bench) <= dTo(paint))) {
+      if (!has('paints')) {
+        return { kind: 'need', label: 'Forge at the table', hint: 'you need paint supplies' }
+      }
       return { kind: 'forge', label: 'Forge at the table', hint: 'press E' }
     }
     const mate = snap.players.find(o =>
@@ -392,13 +452,19 @@ function pickTarget(p: PlayerView, snap: Snapshot): Target | null {
       const st = snap.paintings.find(s => s.id === (paint as any).id)
       if (st && st.state === 'original') {
         if (!priv.photos.includes(st.id)) {
-          return { kind: 'photo', id: st.id, label: 'Photograph the painting', hint: 'hold E' }
+          if (!has('camera')) return { kind: 'need', label: 'Photograph the painting', hint: 'you need a camera' }
+          return { kind: 'photo', id: st.id, label: 'Photograph the painting', hint: 'hold E · raise the camera' }
         }
         if (priv.forgeries[st.id] !== undefined && !p.carrying) {
+          if (!has('knife')) return { kind: 'need', label: 'Cut the canvas out', hint: 'you need a utility knife' }
+          if (slotsUsed >= (p.slots || SLOTS)) {
+            return { kind: 'need', label: 'Cut the canvas out', hint: 'the roll needs a slot — press X to drop something' }
+          }
           return { kind: 'cut', id: st.id, label: 'Cut the canvas out', hint: 'hold E' }
         }
       }
       if (st && st.state === 'cut' && priv.forgeries[st.id] !== undefined) {
+        if (!has('tape')) return { kind: 'need', label: 'Tape the forgery in', hint: 'you need tape' }
         return { kind: 'tape', id: st.id, label: 'Tape the forgery in', hint: 'hold E' }
       }
     }
@@ -440,6 +506,16 @@ function Interactor({ playerPos }: { playerPos: React.MutableRefObject<{ x: numb
     if (!p || !snap) { clearInteraction(); clearAim(); charging.current = false; return }
     if (cooldown.current > 0) cooldown.current -= dt
 
+    // the item bar: 1/2/3 picks a slot, X drops what is in it
+    if (input.slotPressed) { setSel(input.slotPressed - 1); input.slotPressed = 0 }
+    if (input.dropPressed) {
+      input.dropPressed = false
+      if (cooldown.current <= 0) {
+        net.sendAction('drop', { slot: live.sel })
+        cooldown.current = 0.35
+      }
+    }
+
     const t = pickTarget(p, snap)
     interaction.target = t
 
@@ -456,6 +532,10 @@ function Interactor({ playerPos }: { playerPos: React.MutableRefObject<{ x: numb
         sfx.click()
         return
       }
+      if (t.kind === 'search') { net.sendAction('search', { container: t.id }); sfx.click(); cooldown.current = 0.45; return }
+      if (t.kind === 'take') { net.sendAction('take', { item: t.id }); sfx.pick(); cooldown.current = 0.4; return }
+      if (t.kind === 'unlock') { net.sendAction('unlock', { lock: t.id }); sfx.pick(); cooldown.current = 0.6; return }
+      if (t.kind === 'need') { pushToast(t.hint, 'info'); cooldown.current = 0.6; return }
       if (t.kind === 'lockup') { net.sendAction('lockup', {}); sfx.success(); cooldown.current = 0.6; return }
       if (t.kind === 'charge') { net.sendAction('charge', {}); sfx.alert(); cooldown.current = 0.6; return }
       if (t.kind === 'load') { net.sendAction('load', {}); sfx.success(); cooldown.current = 0.6; return }
@@ -552,6 +632,17 @@ function Contents({ q, myTeam, paintings }: { q: Quality; myTeam: 'thief' | 'sec
   const motionRef = useRef<Motion>({ moving: false, run: false, detained: false, suspicion: 0 })
   const snap = live.snap
   const ids = (snap?.players || []).filter(p => p.id !== live.myId).map(p => p.id)
+  // the furniture and the loose tools only change when something is opened,
+  // taken or dropped, so they are keyed by a small signature instead of the
+  // whole 20 Hz snapshot
+  const itemSig = useMemo(() => {
+    if (!snap) return ''
+    return [
+      (snap.items || []).map(i => `${i.id}@${i.x},${i.z}`).join('|'),
+      (snap.containers || []).filter(c => c.searched).map(c => c.id).join('|'),
+      (snap.locks || []).map(l => `${l.id}${l.open ? 1 : 0}`).join('|')
+    ].join('~')
+  }, [snap?.items, snap?.containers, snap?.locks])
 
   useEffect(() => {
     const p = myPlayer()
@@ -569,6 +660,7 @@ function Contents({ q, myTeam, paintings }: { q: Quality; myTeam: 'thief' | 'sec
       <Env q={q} />
       <Museum q={q} paintings={paintings} myTeam={myTeam} playerPos={playerPos} />
       <VanScene />
+      {snap && <ItemWorld snap={snap} sig={itemSig} />}
       {ids.map(id => {
         const initial = snap!.players.find(p => p.id === id)!
         return <PlayerActor key={id} id={id} initial={initial} />
