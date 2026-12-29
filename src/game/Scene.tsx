@@ -511,10 +511,13 @@ function Contents({ q, myTeam, paintings }: { q: Quality; myTeam: 'thief' | 'sec
   )
 }
 
-export const Scene = memo(function Scene({ quality, myTeam, paintings }: { quality: QualityName; myTeam: 'thief' | 'security' | null; paintings: any[] }) {
+export const Scene = memo(function Scene({ quality, myTeam, paintings, paused = false }: { quality: QualityName; myTeam: 'thief' | 'security' | null; paintings: any[]; paused?: boolean }) {
   const q = QUALITY[quality]
   return (
     <Canvas
+      // nothing needs the gallery rendered behind an opaque overlay, and under
+      // software WebGL it is the most expensive thing in the tab
+      frameloop={paused ? 'never' : 'always'}
       shadows={q.shadows}
       dpr={[0.75, q.pixelRatio]}
       gl={{ antialias: q.name !== 'low', powerPreference: 'high-performance', alpha: false }}

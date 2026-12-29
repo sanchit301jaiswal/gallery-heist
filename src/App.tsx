@@ -53,7 +53,7 @@ export default function App() {
       {(phase === 'playing' || phase === 'ended') && (
         <>
           <div className="stage">
-            <Scene quality={quality} myTeam={me?.team || null} paintings={snap?.paintings || []} />
+            <Scene quality={quality} myTeam={me?.team || null} paintings={snap?.paintings || []} paused={ui.forgeOpen || ui.cutOpen} />
           </div>
           <Hud />
           {ui.forgeOpen && <ForgeScreen />}
