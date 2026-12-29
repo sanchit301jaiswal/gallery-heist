@@ -161,3 +161,16 @@ Change: the canvas now takes `frameloop="never"` while the forge screen or the k
 - UNPROVEN  the loop actually parking: `scripts/pauseprobe.mjs` read `window.__dbg.frames` while the overlay was forced open through the debug hook and the counter kept rising, but the overlay never mounted in that run (`window.__ggh.setForgeOpen(true)` did not produce `.forge-root`), so the measurement says nothing either way. Not claimed as working.
 
 Clock: `timeLeft` is server-owned and read from the snapshot; the probe saw it step 287.7 -> 285.5 -> 283.3 across the overlay, i.e. no jump, but that run had no overlay mounted either.
+
+## 7:26pm - sit and stare: the peer transport was dropping the verbs
+
+Root cause: `src/net/peerTransport.ts` implemented `sendInput(x, z, yaw, run)` with four parameters, so the fifth argument the scene sends (`{ stroll, jump, posture }`) was dropped before it left the browser. The socket transport had five. GitHub Pages runs the peer transport, so sit, stroll, stare and jump were dead on the live site and fine in every local socket test.
+
+Fix (commit ff6a27d): five-parameter `sendInput` spreading the extra object into the `{t:"input"}` message, plus the delivered file's missing `sendSettings` and its `case 'settings'` handler restored (the second hand-shipped peerTransport.ts in a row that arrived without the settings path).
+
+Evidence:
+- built bundle `index-BgtLB1br.js` contains `sendInput(e,t,i,r,s={})` on both transports, spreading `...s`
+- `scripts/peer-verbs.mjs`, two separate Chrome processes, peer transport active (`transport: peerjs`): stroll PASS (authority saw `tell.strolling` true then false), jump PASS (authority saw jump peak 1.0). Stare FAIL only because the guest stood more than 4.2m from any painting at that spot.
+- `scripts/sittest2.mjs`, socket dev build, at vb4, vb5 and vb11: 12/12 samples with the client on `sit` and the server snapshot on `sit`, seat ids vb4-2, vb5-1, vb11-2.
+
+Earlier headless probe of the pause is still unproven (see 7:16pm).
