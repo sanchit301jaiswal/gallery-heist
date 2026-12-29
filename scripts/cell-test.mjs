@@ -41,8 +41,8 @@ function lockup(r, thiefId, officerId) {
   ok('lockup succeeds', !res.error, res.error || '')
   ok('the cell hands out a board', !!t.cell)
   const tiles = t.cell.tiles
-  ok('the board is sixteen slots', tiles.length === 16)
-  ok('every piece appears once', new Set(tiles).size === 16 && tiles.every(v => v >= 0 && v <= 15))
+  ok('the board is nine slots', tiles.length === 9)
+  ok('every piece appears once', new Set(tiles).size === 9 && tiles.every(v => v >= 0 && v <= 8))
   ok('the board is not already finished', !isSolved(tiles), tiles.join(','))
   ok('the empty slot is a slot on the board', t.cell.blank === tiles.indexOf(BLANK))
   ok('the board starts at zero moves', t.cell.moves === 0)
@@ -57,15 +57,16 @@ function lockup(r, thiefId, officerId) {
   const r = room3()
   lockup(r, 't1', 'c1')
   const t = r.players.get('t1')
-  const far = [...Array(16).keys()].find(i =>
-    Math.abs(Math.floor(i / 4) - Math.floor(t.cell.blank / 4)) +
-    Math.abs((i % 4) - (t.cell.blank % 4)) > 1)
+  const G = Math.round(Math.sqrt(t.cell.tiles.length))   // 3x3 since the December update
+  const far = [...Array(G * G).keys()].find(i =>
+    Math.abs(Math.floor(i / G) - Math.floor(t.cell.blank / G)) +
+    Math.abs((i % G) - (t.cell.blank % G)) > 1)
   const before = t.cell.tiles.slice()
   let res = act(r, 't1', { kind: 'cell', index: far })
   ok('a piece that is not next to the hole is refused', !!res.error, res.error || '')
   ok('a refused move does not change the board', t.cell.tiles.join() === before.join() && t.cell.moves === 0)
 
-  const near = t.cell.blank - 1 >= 0 && Math.floor((t.cell.blank - 1) / 4) === Math.floor(t.cell.blank / 4)
+  const near = t.cell.blank - 1 >= 0 && Math.floor((t.cell.blank - 1) / G) === Math.floor(t.cell.blank / G)
     ? t.cell.blank - 1 : t.cell.blank + 1
   res = act(r, 't1', { kind: 'cell', index: near })
   ok('a piece next to the hole slides', !res.error && t.cell.moves === 1, JSON.stringify(res))
@@ -110,7 +111,7 @@ function lockup(r, thiefId, officerId) {
   const snap = r.snapshot()
   const v1 = snap.players.find(p => p.id === 't1'), v2 = snap.players.find(p => p.id === 't2')
   ok('both boards are in the snapshot, so every client can see them',
-    v1.cell && v2.cell && v1.cell.tiles.length === 16 && v2.cell.tiles.length === 16)
+    v1.cell && v2.cell && v1.cell.tiles.length === 9 && v2.cell.tiles.length === 9)
 
   // t1 gets a few moves in, then t2 is charged out by... only a thief can
   // charge, and both thieves are locked up. Free t2 first, then have them

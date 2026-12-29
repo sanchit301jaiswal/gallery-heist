@@ -110,8 +110,9 @@
 
 .cell-grid {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  grid-template-rows: repeat(4, 1fr);
+  /* nine pieces: the reference's board since its December update */
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: repeat(3, 1fr);
   gap: 3px;
   width: min(56vh, 480px);
   height: min(56vh, 480px);

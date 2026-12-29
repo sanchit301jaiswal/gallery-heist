@@ -6,7 +6,7 @@ import './cell.css'
 
 /**
  * The cell escape puzzle, matched to the reference game: the thief is locked in
- * the barred cell with a picture on the wall cut into a 4x4 board, one piece
+ * the barred cell with a picture on the wall cut into a 3x3 board, one piece
  * missing, and clicks the pieces to slide them into place. Finishing the
  * picture works the lock loose and the cell opens.
  *

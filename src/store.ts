@@ -1,5 +1,6 @@
 // @ts-ignore
 import { PAINTINGS, ESCAPE, CELL, BENCHES, VAN } from '../shared/world.js'
+import { panicCrowdAt } from './game/crowd'
 import { ITEM_TYPES, CONTAINERS, SLOTS } from '../shared/items.js'
 import { getTransport } from './net'
 import { shake, flash, pulse, duck as fxDuck } from './game/fx'
@@ -153,6 +154,10 @@ function handleEvent(ev: GameEvent) {
       fxDuck(0.9)
       break
     case 'arrest-fail': if (ev.id === live.myId) pushToast('Not enough evidence', 'info'); break
+    case 'panic':
+      // a wrong arrest scares the room: the visitors nearest it back away
+      panicCrowdAt(Number(ev.x) || 0, Number(ev.z) || 0, Number(ev.seconds) || 6)
+      break
     case 'examine':
       // the verdict is private to the guard who looked at the canvas
       if (ev.id === live.myId) {

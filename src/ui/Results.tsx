@@ -1,5 +1,19 @@
 import { live, net } from '../store'
 
+/** The round should say why it ended, not leave the player to work it out. */
+function why(snap: any) {
+  const n = snap.scores?.thieves ?? 0
+  const jailed = snap.scores?.security ?? 0
+  const thieves = (snap.players || []).filter((p: any) => p.team === 'thief').length
+  switch (snap.endReason) {
+    case 'target': return `${n} of ${snap.target} works out the door. The collection is gone.`
+    case 'jailed': return `Every thief in the cell - ${jailed} of ${thieves}. The gallery held.`
+    case 'fired': return 'Security made three wrong arrests and was fired. The thieves walk out.'
+    case 'clock': return `The clock ran out with ${n} of ${snap.target} out the door. The gallery held.`
+    default: return snap.winner === 'thieves' ? 'The collection left the building.' : 'The gallery held.'
+  }
+}
+
 export function Results() {
   const snap = live.snap!
   const me = snap.players.find(p => p.id === live.myId)
@@ -17,6 +31,7 @@ export function Results() {
           {snap.winner === 'thieves' ? 'THE COLLECTION IS GONE' : 'THE GALLERY HELD'}
         </div>
         <h2>{snap.winner === 'thieves' ? 'Thieves win' : 'Security wins'}</h2>
+        <p className="res-why">{why(snap)}</p>
         {me && <p className="res-you">{won ? 'Your team took it.' : 'Your team lost this one.'}</p>}
         <div className="res-score">
           <div><span>Stolen</span><b>{snap.scores.thieves}</b><i>of {snap.target}</i></div>

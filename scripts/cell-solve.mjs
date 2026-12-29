@@ -1,12 +1,13 @@
-// Solver for the cell wall puzzle (4x4 sliding picture, one empty slot).
+// Solver for the cell wall puzzle (3x3 sliding picture, one empty slot - the
+// reference's board since its December update; ours shipped 4x4 until tonight).
 //
 // The proof has to actually finish the picture in a browser, so it needs a real
 // solution for whatever board the authority hands out. IDA* with the Manhattan
 // distance plus linear conflict heuristic: the boards are produced by 40 legal
-// slides from the finished picture, so the optimum is around 35-40 moves and
+// slides from the finished picture, so the optimum is around 20-25 moves and
 // this finds it in well under a second.
 
-export const N = 4
+export const N = 3
 export const BLANK = N * N - 1
 
 const NEIGH = []

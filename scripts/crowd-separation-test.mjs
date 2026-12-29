@@ -1,5 +1,5 @@
 // The crowd must read as individuals, and both sides must agree on where they are.
-import { createCrowd, stepCrowd } from '../shared/crowd.js'
+import { createCrowd, stepCrowd, panicCrowd } from '../shared/crowd.js'
 let pass = 0, fail = 0
 const ok = (n, c, d = '') => { c ? pass++ : fail++; console.log(`${c ? 'PASS' : 'FAIL'}  ${n}${d ? '  — ' + d : ''}`) }
 
@@ -43,6 +43,23 @@ ok('nobody walks out of the building', out.length === 0, `${out.length} strays`)
 const small = createCrowd(7, 73).visitors.length
 const big = createCrowd(7, 100).visitors.length
 ok('count is what the room asked for', small === 73 && big === 100, `${small}/${big}`)
+
+// a wrong arrest has to be visible in the room
+{
+  const c = run(4242, 100, 300)
+  // panic where people actually are, not at the middle of the floor
+  const px = c.visitors[10].x, pz = c.visitors[10].z
+  const near = c.visitors.filter(v => Math.hypot(v.x - px, v.z - pz) < 9)
+  const before = near.map(v => Math.hypot(v.x - px, v.z - pz))
+  panicCrowd(c, px, pz, 6)
+  for (let i = 0; i < 40; i++) stepCrowd(c, 0.1)     // four seconds of it
+  const after = near.map(v => Math.hypot(v.x - px, v.z - pz))
+  const fled = after.filter((d, i) => d > before[i] + 0.5).length
+  ok('a wrong arrest scares the visitors near it away', near.length >= 3 && fled > near.length * 0.5,
+    `${fled}/${near.length} moved away`)
+  const far = c.visitors.filter(v => Math.hypot(v.x - px, v.z - pz) > 14).length
+  ok('and the rest of the gallery carries on', far > 10, `${far} far from it`)
+}
 
 console.log(`\n${pass} passed, ${fail} failed (crowd)`)
 process.exit(fail ? 1 : 0)

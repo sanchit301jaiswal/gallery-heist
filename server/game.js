@@ -3,7 +3,7 @@ import {
   WALK_SPEED, RUN_SPEED, STROLL_SPEED, moveTo, dist, GALLERY_OF,
   throwPath, resolveCollision, clampWorld
 } from '../shared/world.js'
-import { createCrowd, stepCrowd, coverAt, flowAt, nearestSeat } from '../shared/crowd.js'
+import { createCrowd, stepCrowd, coverAt, flowAt, nearestSeat, panicCrowd } from '../shared/crowd.js'
 import { SLOTS, ITEM_TYPES, CONTAINERS, CONTAINER_BY_ID, CODE_LENGTH } from '../shared/items.js'
 import { LOCKS, lockAt } from '../shared/locks.js'
 
@@ -31,10 +31,10 @@ const DETAIN_TIME = 25
 // cell with a sliding-tile picture on the wall: click the pieces to slide them
 // and finish the picture, and the cell opens. Same board here: 4x4, fifteen
 // tiles and one empty slot.
-const CELL_GRID = 4
+const CELL_GRID = 3
 const CELL_TILES = CELL_GRID * CELL_GRID
 const CELL_BLANK = CELL_TILES - 1
-const CELL_SLIDES = 40        // legal slides from the solved board, so it is always solvable
+const CELL_SLIDES = 24        // legal slides from the solved board, so it is always solvable
 const CELL_TIME = 75          // the cell clock: the fallback release if nobody touches the puzzle
 
 const JUMP_TIME = 0.55
@@ -70,6 +70,7 @@ export class Room {
     // thieves in the cell
     this.scores = { thieves: 0, security: 0 }
     this.winner = null
+    this.endReason = null
     this.deal = null
     // The crowd is deterministic: a seed and a count, and both the server and
     // every client rebuild the same hundred visitors and step them in lockstep.
@@ -778,9 +779,12 @@ export class Room {
     officer.arrestsLeft = Math.max(0, (officer.arrestsLeft ?? ARRESTS_PER_ROUND) - 1)
     officer.wrongArrests = (officer.wrongArrests || 0) + 1
     this.pushEvent({ type: 'wrong-arrest', id: officer.id, who, count: officer.wrongArrests, x: officer.x, z: officer.z })
+    // the gallery reacts: visitors near a wrong arrest back away
+    panicCrowd(this.crowd, officer.x, officer.z, 6)
+    this.pushEvent({ type: 'panic', x: officer.x, z: officer.z, seconds: 6 })
     if (officer.wrongArrests >= WRONG_ARREST_LIMIT) {
       this.pushEvent({ type: 'fired', id: officer.id })
-      this.end('thieves')
+      this.end('thieves', 'fired')
     }
   }
 
@@ -928,9 +932,9 @@ export class Room {
       const delivered = this.scores.thieves || 0
       const thieves = [...this.players.values()].filter(p => p.team === 'thief')
       if (this.players.size < 2) return          // solo never declares a winner
-      if (delivered >= this.targetCount) this.end('thieves')
-      else if (thieves.length > 0 && thieves.every(p => this.isJailed(p))) this.end('security')
-      else if (this.timeLeft <= 0) this.end('security')
+      if (delivered >= this.targetCount) this.end('thieves', 'target')
+      else if (thieves.length > 0 && thieves.every(p => this.isJailed(p))) this.end('security', 'jailed')
+      else if (this.timeLeft <= 0) this.end('security', 'clock')
     }
   }
 
@@ -975,12 +979,15 @@ export class Room {
     return { x: Math.round(rc.x * 100) / 100, z: Math.round(rc.z * 100) / 100 }
   }
 
-  end(winner) {
+  end(winner, reason = 'clock') {
     this.winner = winner
+    // why it ended, so the results screen can say it rather than leaving the
+    // player to work it out from the numbers
+    this.endReason = reason
     this.state = 'ended'
     // the round is over: the cell empties, so no board survives into the results
     for (const p of this.players.values()) p.cell = null
-    this.pushEvent({ type: 'end', winner })
+    this.pushEvent({ type: 'end', winner, reason })
   }
 
   // --- snapshots -----------------------------------------------------------
@@ -996,6 +1003,7 @@ export class Room {
       deal: this.deal,
       scores: this.scores,
       winner: this.winner,
+      endReason: this.state === 'ended' ? this.endReason : null,
       players: [...this.players.values()].map(p => ({
         id: p.id, name: p.name, team: p.team, color: p.color, colorIndex: p.colorIndex,
         x: Math.round(p.x * 100) / 100, z: Math.round(p.z * 100) / 100,

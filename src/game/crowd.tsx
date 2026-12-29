@@ -12,12 +12,19 @@ import * as THREE from 'three'
 import { useEffect, useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 // @ts-ignore
-import { CROWD_TICK, createCrowd, stepCrowd, syncCrowd, crowdStats } from '../../shared/crowd.js'
+import { CROWD_TICK, createCrowd, stepCrowd, syncCrowd, crowdStats, panicCrowd } from '../../shared/crowd.js'
 // @ts-ignore
 import { buildParts, buildBenches, paintParts, drawCrowd } from './crowdDraw.js'
 import type { Quality } from './quality'
 
 /* ------------------------------------------------------------------ perf */
+// the client keeps its own copy of the crowd, so a panic has to be applied here
+// too - the server sends the event, both sides run the same code
+let liveSim: any = null
+export function panicCrowdAt(x: number, z: number, seconds = 6) {
+  if (liveSim) panicCrowd(liveSim, x, z, seconds)
+}
+
 export const perf = {
   crowdMs: 0,      // CPU cost of stepping the crowd + writing instance matrices
   frameMs: 0,      // rolling frame interval
@@ -51,6 +58,7 @@ export function Crowd({ seed, count, t, q }: { seed: number; count: number; t?: 
 
   useEffect(() => {
     sim.current = built.crowd
+    liveSim = built.crowd
     parts.current = built.ps
     if (typeof window !== 'undefined') {
       ;(window as any).__crowd = built.crowd

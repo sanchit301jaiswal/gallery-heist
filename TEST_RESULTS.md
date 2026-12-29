@@ -193,3 +193,20 @@ scripts/crowd-separation-test.mjs: 7/7 - same seed gives the same crowd, closest
 pair 0.82 m, 15 staring / 14 seated / 16 talking / 55 walking, nobody out of the building,
 count exact. Suites unchanged: rules 69/69, items 26/26, cell 43/43, eight-socket PASS.
 Screenshot: /downloads/shots/crowd-separated.png.
+
+## 4:40am - end screen, crowd panic, nine-piece cell
+
+End screen: the room now records WHY a round ended (`endReason`: target, jailed, clock, fired) and the
+results screen says it in a sentence - "The clock ran out with 0 of 3 out the door. The gallery held."
+- alongside the winner, both team counts, the per-player table and the host's Rematch button.
+rules-test 73/73 asserts all three win reasons; scripts/end-screen.mjs drives a real 3-minute match in
+a browser and reads the screen back: state ended, winner security, reason clock, the sentence present,
+Rematch present, zero page errors. Screenshot: /downloads/shots/end-screen.png.
+
+Crowd panic: a wrong arrest scares the visitors near it away for ~6s, then they drift back. Applied on
+the server (cover changes with it) and broadcast as a `panic` event the client applies to its own copy
+of the crowd. crowd-separation-test 9/9: 18 of 19 visitors within 9m moved away while the rest of the
+gallery carried on.
+
+Cell puzzle is 3x3 now (nine pieces, one hole), matching the reference's December update. Grid constant,
+scramble length, solver, CSS grid and the tests all follow the one number. cell-test 43/43.

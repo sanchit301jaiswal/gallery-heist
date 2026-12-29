@@ -268,6 +268,7 @@ const fresh = () => {
     act(r, 'c1', { kind: 'lockup' })
   }
   tick(r, 1)
+  ok('the reason is on the room for the results screen', r.endReason === 'jailed', String(r.endReason))
   ok('jailing the last thief wins it for security', r.state === 'ended' && r.winner === 'security',
     `${r.state}/${r.winner}`)
 }
@@ -278,6 +279,7 @@ const fresh = () => {
   r.timeLeft = 0.01
   tick(r, 1)
   ok('time expiring with thieves on their feet is a security win', r.winner === 'security', `${r.winner}`)
+  ok('and the clock is the stated reason', r.endReason === 'clock', String(r.endReason))
 }
 
 // --- [E] examine the painting -------------------------------------------
@@ -332,6 +334,22 @@ const fresh = () => {
   ok('every player ends up with a colour of their own', new Set(idx).size === idx.length, JSON.stringify(idx))
   const lobby = r.snapshot()
   ok('the lobby snapshot carries no point values either', lobby.scores.thieves === 0 && lobby.scores.security === 0)
+}
+
+// --- why the round ended, on the win that ends most rounds --------------
+{
+  const { r, t } = fresh()
+  const world = await import('../shared/world.js')
+  r.targetCount = 1; r.target = 1          // one work is the whole job
+  const paint = world.PAINTINGS[0]
+  t.x = paint.pos[0]; t.z = paint.pos[2] + 1.2
+  t.carrying = paint.id
+  r.paintings.set(paint.id, { ...r.paintings.get(paint.id), state: 'cut' })
+  t.x = world.VAN.bay.x; t.z = world.VAN.bay.z + 0.6
+  const res = act(r, 't1', { kind: 'load' })
+  tick(r, 10)
+  ok('getting the target out wins it for the thieves', !res.error && r.winner === 'thieves', JSON.stringify({ res, winner: r.winner }))
+  ok('and the reason is the target', r.endReason === 'target', String(r.endReason))
 }
 
 console.log(`\n${pass} passed, ${fail} failed (rules)`)

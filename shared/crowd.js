@@ -348,6 +348,23 @@ function separate(vs) {
  * Advance the crowd by one fixed step. Both sides call this with the same dt
  * and the same history, which is what keeps them in agreement.
  */
+/**
+ * Somebody grabbed the wrong person. The room reacts: everyone near it backs
+ * away fast for a few seconds, then drifts back to what they were doing. The
+ * panic is cosmetic and never changes who is where on the server's books - the
+ * crowd is scenery, and a frightened visitor is still scenery.
+ */
+export function panicCrowd(crowd, x, z, seconds = 6, radius = 10) {
+  if (!crowd) return
+  for (const v of crowd.visitors) {
+    const d = Math.hypot(v.x - x, v.z - z)
+    if (d > radius) continue
+    const jitter = 0.6 + v.rng() * 0.8
+    v.flee = { x, z, until: crowd.t + seconds * jitter }
+    if (v.state === 'sit' || v.state === 'talk' || v.state === 'stare') v.state = 'walk'
+  }
+}
+
 export function stepCrowd(crowd, dt) {
   crowd.t += dt
   const vs = crowd.visitors
@@ -357,6 +374,24 @@ export function stepCrowd(crowd, dt) {
     const v = vs[k]
     v.px = v.x; v.pz = v.z; v.pyaw = v.yaw
 
+    if (v.flee && v.flee.until > t) {
+      // away from the trouble, at a pace nobody in this building uses otherwise
+      const ax = v.x - v.flee.x, az = v.z - v.flee.z
+      const d = Math.hypot(ax, az) || 1
+      const sp = 2.2 + v.speed * 0.4
+      const nx = v.x + (ax / d) * sp * dt
+      const nz = v.z + (az / d) * sp * dt
+      const r = resolveCollision(nx, nz, 0.3)
+      v.x = r.x; v.z = r.z
+      v.targetYaw = Math.atan2(ax / d, az / d)
+      v.moving = true
+      let diff = ((v.targetYaw - v.yaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI
+      v.yaw += diff * Math.min(1, dt * 6)
+      v.phase += dt * Math.PI * 2 * 2.4
+      v.gesture = 0
+      continue
+    }
+    if (v.flee) { v.flee = null; v.state = 'walk'; v.i++ }
     if (v.state === 'walk') {
       const st = stationAt(v)
       const loose = !Array.isArray(st) && (st.kind === 'view' || st.kind === 'talk')

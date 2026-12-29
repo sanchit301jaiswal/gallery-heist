@@ -130,6 +130,8 @@ export interface Snapshot {
   target: number
   scores: { thieves: number; security: number }
   winner: 'thieves' | 'security' | null
+  /** why the round ended: the target was reached, everyone was jailed, or the clock ran out */
+  endReason?: 'target' | 'jailed' | 'clock' | 'fired' | null
   players: PlayerView[]
   paintings: PaintingView[]
   /** rolls dropped or thrown short: recoverable, never lost */

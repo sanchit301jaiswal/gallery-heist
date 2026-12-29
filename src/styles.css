@@ -496,3 +496,5 @@ input:focus { border-color: rgba(217,180,99,0.7); box-shadow: 0 0 0 3px rgba(217
   color: #d9b05a;
   opacity: 0.85;
 }
+
+.res-why { margin: 2px 0 14px; color: var(--dim); font-size: 14px; line-height: 1.45; max-width: 46ch; }
