@@ -463,9 +463,10 @@ export class Room {
       }
     } else if (kind === 'drop') {
       // two different things can be in your hands: a rolled canvas, or a tool
-      // in one of the three slots. A canvas wins, because that is what the
-      // thief is holding in front of him.
-      if (!p.carrying) {
+      // in one of the three slots. The UI sends a slot index when it means a
+      // tool, so that is what decides; a canvas drop carries a direction.
+      const wantsSlot = msg.slot !== undefined && msg.slot !== null
+      if (wantsSlot || !p.carrying) {
         const it = this.dropItem(p, Number(msg.slot) || 0)
         if (!it) return { error: 'That slot is empty' }
         p.lastAction = now

@@ -111,27 +111,64 @@ const fresh = () => {
 
 
 // --- the five-step thief loop -------------------------------------------
+// Tools are physical pickups now; scripts/items-test.mjs covers the search and
+// take chain, so here they are handed straight over and this block stays about
+// the heist rules themselves.
 {
   const { r, t } = fresh()
   const world = await import('../shared/world.js')
   const paint = world.PAINTINGS[0]
+  const give = (type) => {
+    const it = [...r.items.values()].find(i => i.type === type && !i.holder)
+    if (!it) throw new Error('no ' + type + ' in the world')
+    it.holder = 't1'; it.container = null; t.items.push(it.id)
+    return it
+  }
+  const putDown = (type) => act(r, 't1', { kind: 'drop', slot: t.items.findIndex(id => r.items.get(id)?.type === type) })
+
+  give('knife')
   t.x = paint.pos[0]; t.z = paint.pos[2] + 1.2
   let res = act(r, 't1', { kind: 'cut' })
   ok('you cannot cut without a forgery', !!res.error, res.error)
+  give('paints')
   t.forgeries[paint.id] = 71
+  putDown('paints')
   res = act(r, 't1', { kind: 'cut' })
   ok('cutting takes the original as a roll', !res.error && t.carrying === paint.id, JSON.stringify(res))
   ok('the frame is left empty', r.paintings.get(paint.id).state === 'cut')
   ok('cutting is a tell', Date.now() - t.exposedAt < 500)
+  give('tape')                     // slots: knife + tape, the roll is in hand
   res = act(r, 't1', { kind: 'tape' })
   ok('taping hangs the forgery', !res.error && r.paintings.get(paint.id).state === 'fake',
     `${JSON.stringify(res)} state ${r.paintings.get(paint.id).state}`)
   ok('the forgery quality is recorded', r.paintings.get(paint.id).fakeQuality === 71)
-  res = act(r, 't1', { kind: 'throw' })
-  ok('you cannot bank from across the building', !!res.error, res.error)
-  t.x = 0; t.z = 11.8
-  res = act(r, 't1', { kind: 'throw' })
-  ok('throwing the roll into the van banks it', !res.error && t.carrying === null, JSON.stringify(res))
+
+  // the throw is a real aim vector now: aim at the open doors, and let the same
+  // throwPath the client previews pick the charge that reaches them
+  t.x = 0; t.z = world.VAN.bay.z - 4.4
+  const ax = world.VAN.bay.x - t.x, az = world.VAN.bay.z - t.z
+  const am = Math.hypot(ax, az)
+  let charged = 0
+  for (let pw = 0.05; pw <= 1.0001; pw += 0.05) {
+    if (world.throwPath(t.x, t.z, ax / am, az / am, pw).banked) { charged = pw; break }
+  }
+  ok('a charge that the preview says reaches the doors exists', charged > 0, `power ${charged.toFixed(2)}`)
+  const wide = act(r, 't1', { kind: 'throw', x: 1, z: 0.15, power: charged })
+  ok('a wide throw misses and leaves the roll on the floor', wide.ok && wide.banked === false && t.carrying === null,
+    JSON.stringify(wide))
+  ok('and the roll is recoverable, not lost', r.loose.length === 1, `loose ${r.loose.length}`)
+  t.x = r.loose[0].x; t.z = r.loose[0].z   // walk over to it
+  const back = act(r, 't1', { kind: 'pickup' })
+  ok('the missed roll can be picked back up', back.ok && t.carrying === paint.id, JSON.stringify(back))
+  t.x = 0; t.z = world.VAN.bay.z - 4.4      // back to the throwing spot
+  const bx = world.VAN.bay.x - t.x, bz = world.VAN.bay.z - t.z
+  const bm = Math.hypot(bx, bz)
+  let bankPower = 0
+  for (let pw = 0.05; pw <= 1.0001; pw += 0.05) {
+    if (world.throwPath(t.x, t.z, bx / bm, bz / bm, pw).banked) { bankPower = pw; break }
+  }
+  res = act(r, 't1', { kind: 'throw', x: bx, z: bz, power: bankPower })
+  ok('throwing the roll into the van banks it', !res.error && res.banked === true && t.carrying === null, JSON.stringify(res))
   ok('and the delivered count moves', r.scores.thieves === 1, `delivered ${r.scores.thieves}`)
 }
 
