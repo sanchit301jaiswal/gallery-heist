@@ -95,3 +95,22 @@ See TEST_RESULTS.md for the exact output of the last run.
   Settings -> Pages -> Source: GitHub Actions.
 - The static build runs the peer-to-peer transport (`VITE_STATIC_BUILD=1`): the host's browser is the
   authority and other players join with a six-character code. The match ends if the host closes the tab.
+
+## Mechanics, matched to the reference game
+
+Thief: photograph a painting (hold E, shutter), paint the fake on the freehand screen
+(palette, four brushes, eraser, pinned reference photo, likeness against the host's pass
+line), cut the canvas out (four edges, drag from the gold ring to the green ring), tape the
+forgery into the empty frame, carry the roll to the van and throw it in.
+
+Security: grab someone who is visibly doing something a visitor would not (running, cutting,
+taping, or carrying a roll), carry them to the barred cell at the north end, lock them up.
+Three arrests per officer; a wrong arrest spends one and panics the gallery; three wrong and
+security is fired. Thieves can charge a guard to free a carried or jailed teammate, 30s cooldown.
+
+Detection is behavioural, with no meter: the snapshot carries exposed, posture and a tell
+object (running, jumping, againstFlow, strolling, seated, staring).
+
+Host sets paintings to steal, the clock, cutting difficulty and the forgery pass line.
+
+Not in: the camera viewfinder, keys, keypad, keycard, the cell escape puzzle, a physical van model.

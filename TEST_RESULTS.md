@@ -135,3 +135,18 @@ Run against https://sanchit301jaiswal.github.io/gallery-heist/, not a local serv
 | Two pages in ONE browser process | canvas stays 300x150 and the frame is black. Reproduced twice. Not a product bug: the same URL with two separate processes renders. Cause is the headless software GL context, which is shared inside one browser process. |
 
 Not tested: a real GPU, real phones, and two players on different networks.
+
+## 7:05pm, on the live URL (sanchit301jaiswal.github.io/gallery-heist)
+
+Deployed bundle index-DMXvUxFF.js, gh-pages 6ebbb57, Pages build for that commit reported "built".
+
+| Check | Result |
+| --- | --- |
+| Two independent browser processes: host creates, guest joins by code | pass, lobby reads 2/8 |
+| Host starts, both clients mount the HUD | pass, canvases 1280x800 and 900x700 |
+| Host closes its tab, guest's outcome | pass: back on the menu within 6s, no frozen board, no errors |
+| Knife: four edges dragged from the gold ring to the green ring | pass 6/6, each drag advances exactly one edge, fourth completes the cut and the roll is carried |
+| Forge screen opens at a table and scores painted strokes | pass, refused below the pass line as designed |
+| Rules against the real Room class | 35/35 (behavioural detection, arrest budget, wrong arrests, charge, grab/carry/cell, cut/tape/throw, host settings) |
+
+Not tested tonight: a real GPU, real phones, two players on different networks, the cell escape puzzle (not built), keys and keypad (not built), the camera viewfinder (not built).
