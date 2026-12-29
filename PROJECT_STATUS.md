@@ -83,3 +83,15 @@ See TEST_RESULTS.md for the exact output of the last run.
   attempts a rejoin from sessionStorage, but this is untested end to end.
 - Mobile/touch controls do not exist. Desktop keyboard + mouse only.
 - No spectator mode; a player who joins after the start is refused.
+
+## Deployed
+
+- Live: https://sanchit301jaiswal.github.io/gallery-heist/
+- Repo: https://github.com/sanchit301jaiswal/gallery-heist (public)
+- Pages builds from the `gh-pages` branch (a built static bundle at the branch root), because the
+  token used for the first deploy has `repo` scope but not `workflow` scope, and GitHub refuses any
+  push that adds `.github/workflows/pages.yml` without it. `.github/workflows/pages.yml` is in the
+  tree and is the intended pipeline once a token with `workflow` scope exists; switching over is
+  Settings -> Pages -> Source: GitHub Actions.
+- The static build runs the peer-to-peer transport (`VITE_STATIC_BUILD=1`): the host's browser is the
+  authority and other players join with a six-character code. The match ends if the host closes the tab.

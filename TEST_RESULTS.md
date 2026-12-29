@@ -118,3 +118,20 @@ black at LOW quality with no environment map, and a spawn point inside a pedesta
   rules test including crowd cover; the prompt path is the same code as inspect.
 - Frame time with post-processing enabled. Bloom and SSAO initialise and render correctly in
   the screenshots at HIGH; the software renderer here cannot tell us what they cost on a GPU.
+
+## Deploy verification (GitHub Pages, live URL)
+
+Run against https://sanchit301jaiswal.github.io/gallery-heist/, not a local server.
+
+| Check | Result |
+| --- | --- |
+| Page loads, title "The Great Gallery Heist" | pass |
+| Menu renders, name field present | pass |
+| Create room over the public PeerJS broker | pass (room codes H8FZSH, 4NMP7A, RQHND2) |
+| Second independent browser process joins the code | pass, lobby reads 2/8 players |
+| Host starts the match, HUD mounts | pass |
+| 3D scene renders on the host | pass (screenshot pages-live.png, canvas 1280x800) |
+| Console / page errors, both clients | none |
+| Two pages in ONE browser process | canvas stays 300x150 and the frame is black. Reproduced twice. Not a product bug: the same URL with two separate processes renders. Cause is the headless software GL context, which is shared inside one browser process. |
+
+Not tested: a real GPU, real phones, and two players on different networks.
