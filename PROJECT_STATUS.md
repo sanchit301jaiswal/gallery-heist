@@ -1,0 +1,67 @@
+# The Great Gallery Heist — project status
+
+_Last updated: 29 Dec 2026, evening build session._
+
+## What this is
+
+A browser-based 3D multiplayer museum heist for 2–8 players. Thieves photograph the
+collection, forge copies at conservation tables, swap the originals and carry them out
+through the EXIT. Security patrols, inspects the works, rehangs originals and arrests
+players it has enough evidence against.
+
+Original game and original art. Nothing copied from Tontics: Gallery Heist or any other
+title; the reference was the broad genre concept only. Every texture, painting and
+character is generated in code at runtime.
+
+## Where it stands
+
+| Area | State |
+| --- | --- |
+| Authoritative Socket.IO server | **working** — rooms, teams, timer, painting state, scoring, arrests |
+| 3D museum | **working** — four galleries, atrium with dome and columns, 22 paintings, sculptures, cameras, NPCs |
+| Player movement + third-person camera | **working** — server-authoritative, client prediction, collision |
+| Rooms / lobby / codes | **working** — create, six-character code, join, team pick, colour, ready, host start |
+| Thief loop (photo → forge → swap → escape) | **working**, rules tested headlessly |
+| Security loop (inspect → rehang → arrest) | **working**, rules tested headlessly |
+| NPC visitors | **working** — 8 wanderers on fixed routes |
+| Scoring, win/lose, rematch | **working** |
+| Graphics presets LOW/MEDIUM/HIGH | **working** — shadows, env map, dome, dust, pixel ratio |
+| Procedural audio | **working** — ambient drone, footsteps, shutter, alerts |
+| Automated browser multiplayer test | **working** — two Chrome processes + a node bot, 10/10 checks |
+| Deployment | **not done** — no host login available to this agent |
+| PeerJS host-authoritative transport (static build) | **not started** — the seam exists, see ARCHITECTURE.md |
+
+## How to run
+
+```bash
+npm install
+npm run dev          # server on :3001, vite on :5173
+# open http://localhost:5173 in two browser windows
+```
+
+Production build, single process:
+
+```bash
+npm run build
+npm start            # serves dist/ and socket.io on :3001
+```
+
+## Tests
+
+```bash
+node scripts/mechanics-test.mjs   # 30/30, pure rules, no browser
+node scripts/e2e.mjs              # needs both servers running; 10/10, two real browsers
+```
+
+See TEST_RESULTS.md for the exact output of the last run.
+
+## Known gaps / honest risks
+
+- **Performance on real hardware is unmeasured.** The test box renders in software at a
+  few FPS. The 20 Hz simulation is decoupled from the frame rate so the game stays
+  correct, but nobody has yet confirmed 60 FPS on a normal GPU.
+- Balance numbers (target value, suspicion thresholds, timer) are first-pass.
+- No reconnection UI: the server keeps a disconnected player's seat for 60s and the client
+  attempts a rejoin from sessionStorage, but this is untested end to end.
+- Mobile/touch controls do not exist. Desktop keyboard + mouse only.
+- No spectator mode; a player who joins after the start is refused.

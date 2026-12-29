@@ -271,6 +271,10 @@ export class Room {
       const st = this.paintings.get(paint.id)
       if (st.state !== 'fake') return { error: 'Nothing to restore here' }
       st.state = 'original'; st.exposed = false; st.fakeQuality = 0
+      // whoever was carrying this one loses it: the original is back on the wall
+      for (const o of this.players.values()) {
+        if (o.carrying === paint.id) o.carrying = null
+      }
       this.scores.security += 6
       p.stats.restored++
       p.lastAction = now
