@@ -14,7 +14,8 @@ function fmt(s: number) {
 
 export function Hud() {
   const snap = live.snap!
-  const me = snap.players.find(p => p.id === live.myId)
+  const me = (snap.players || []).find(p => p.id === live.myId)
+  const digits = live.priv?.digits || []
   if (!me) return null
   const low = snap.timeLeft < 30
   const t = interaction.target
@@ -92,10 +93,10 @@ export function Hud() {
 
       <ItemBar me={me} />
 
-      {(me.team === 'thief' || live.priv.digits.length > 0) && (
+      {(me.team === 'thief' || digits.length > 0) && (
         <div className="codes">
           {[1, 2, 3].map(pos => {
-            const d = live.priv.digits.find(x => x.pos === pos)
+            const d = digits.find(x => x.pos === pos)
             return (
               <div key={pos} className={'code' + (d ? ' on' : '')}>
                 <i>DIGIT {pos}</i>
