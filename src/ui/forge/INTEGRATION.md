@@ -121,7 +121,9 @@ k-means. Then:
    not attempted, so it is left out of the variety comparison entirely; without
    that threshold a single accidental touch into a neighbouring mass could zero
    the whole score. The multiplier is also floored at 0.4, so no unmodelled case
-   can ever produce a dead screen. A sheet of one colour has zero colour spread
+   can ever produce a dead screen. And if one blob genuinely serves every mass the
+   player took on, no variety is demanded at all: the palette cannot express a
+   difference there, so refusing the forgery would be punishing correct work. A sheet of one colour has zero colour spread
    and is held down by the floor and by base, whatever colour it is. That is what kills Ivory Black on dark paintings, where
    no colour test can call black wrong. Both sides of the comparison are measured
    at mass level, in the palette blobs a player could actually reach for: the blob

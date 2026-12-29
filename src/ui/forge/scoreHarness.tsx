@@ -84,6 +84,9 @@ export interface AuditRow {
   threeBand: number
   overshoot: number
   mf1: number
+  mf2Variety: number
+  mf2Base: number
+  top2Blobs: string[]
   mf2: number
   mf3: number
   mf4: number
@@ -144,15 +147,16 @@ export function ScoreHarness() {
 
       // 2c2. mass fills the way a player actually does it: for the k biggest
       // masses, each filled with the single palette colour nearest its centre
-      const massFill = (k: number) => {
+      const massFillResult = (k: number) => {
         const d = blank(nx, ny)
         const use = order.slice(0, k)
         for (let i = 0; i < nx * ny; i++) {
           const r = assignment[i]
           if (use.includes(r)) setCell(d, i, nearest(centers[r]).rgb)
         }
-        return scoreLikeness({ reference: refData, paint: d, analysis }).score
+        return scoreLikeness({ reference: refData, paint: d, analysis })
       }
+      const massFill = (k: number) => massFillResult(k).score
 
       // 2c3. accidental overshoot: the biggest mass painted perfectly, plus 3%
       // of the next mass in the same blob, the way a brush slips over an edge
@@ -224,6 +228,9 @@ export function ScoreHarness() {
         twoColour: scoreLikeness({ reference: refData, paint: twoPaint, analysis }).score,
         overshoot: scoreLikeness({ reference: refData, paint: overPaint, analysis }).score,
         mf1: massFill(1),
+        mf2Variety: massFillResult(2).variety,
+        mf2Base: massFillResult(2).base,
+        top2Blobs: order.slice(0, 2).map(j => nearest(centers[j]).id),
         mf2: massFill(2),
         mf3: massFill(3),
         mf4: massFill(4),

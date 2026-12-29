@@ -356,10 +356,18 @@ export function scoreLikeness({ reference, paint, options, analysis }: ScoreInpu
 
     const expected = spreadOf(p => p.want)
     const spread = spreadOf(p => p.got)
+    // If one blob genuinely serves every mass the player took on, the palette
+    // cannot express a difference there, so no variety is demandable. This is
+    // the collision case: two near-identical masses that both reach for black.
+    const servesAll = pairs.every(p => colorMatch(p.want, p.got, opts.tolerance) >= 0.75)
     // A multiplier that can reach zero turns any unmodelled case into a dead
     // screen, so variety never goes below the floor. The cheat defence lives in
     // base and breadth, not in this term.
-    variety = expected > 1e-4 ? Math.max(opts.varietyFloorMin, Math.min(1, spread / (opts.varietyFloor * expected))) : 1
+    variety = servesAll
+      ? 1
+      : expected > 1e-4
+        ? Math.max(opts.varietyFloorMin, Math.min(1, spread / (opts.varietyFloor * expected)))
+        : 1
   }
 
   const score = Math.max(0, base) * breadth * variety
