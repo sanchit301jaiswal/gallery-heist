@@ -94,6 +94,9 @@ export function Lobby() {
       <div className="lobby-hint">
         Share the six-character code. Everyone who joins picks a team, then the host starts.
         Six players or more is where it gets good — but two works.
+        {live.transport === 'peerjs' && (
+          <span className="hostnote"> This build runs the match in the host's browser: if the host closes the tab, the match ends.</span>
+        )}
       </div>
     </div>
   )

@@ -220,6 +220,7 @@ function Atrium({ mats, q }: { mats: ReturnType<typeof useMats>; q: Quality }) {
       ))}
 
       {q.dome && <GlazedVault />}
+      {q.dome && <LightShafts />}
 
       {/* floor inlay */}
       <mesh rotation-x={-Math.PI / 2} position={[0, 0.008, 0]}>
@@ -398,6 +399,31 @@ function GlazedVault() {
         <planeGeometry args={[19, 19]} />
         <meshBasicMaterial color="#eef7ff" />
       </mesh>
+    </group>
+  )
+}
+
+/* ----------------------------------------------------------- light shafts */
+function LightShafts() {
+  const mat = useMemo(() => new THREE.MeshBasicMaterial({
+    color: '#fff4d6', transparent: true, opacity: 0.075,
+    blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide
+  }), [])
+  const shafts = [
+    { x: -4.6, z: -4.2, w: 2.4, tilt: 0.16 },
+    { x: 4.4, z: -3.4, w: 2.8, tilt: -0.14 },
+    { x: 0.4, z: 2.6, w: 3.2, tilt: 0.06 },
+    { x: -3.2, z: 5.4, w: 2.2, tilt: -0.1 },
+    { x: 5.2, z: 4.8, w: 2.0, tilt: 0.12 }
+  ]
+  return (
+    <group>
+      {shafts.map((s, i) => (
+        <mesh key={i} position={[s.x, 3.6, s.z]} rotation-z={s.tilt} rotation-y={i * 0.7}>
+          <planeGeometry args={[s.w, 7.2]} />
+          <primitive object={mat} attach="material" />
+        </mesh>
+      ))}
     </group>
   )
 }
