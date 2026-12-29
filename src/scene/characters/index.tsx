@@ -24,6 +24,21 @@ import * as React from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 
+export type Expression = 'neutral' | 'alarmed' | 'suspicious' | 'pleased' | 'bored'
+export type Outfit = 'sweater' | 'tee' | 'shirt' | 'jacket' | 'uniform'
+
+export interface ActorVariant {
+  outfit?: Outfit
+  expression?: Expression
+  /** brimmed uniform hat; only used by the uniform outfit */
+  hat?: boolean
+  /** explicit colours win over the seed-derived ones */
+  shirt?: string
+  trousers?: string
+  shoes?: string
+  belt?: string
+}
+
 export interface ActorSpec {
   role: 'thief' | 'security' | 'visitor'
   palette: { primary: string; secondary?: string; accent?: string }
@@ -31,6 +46,7 @@ export interface ActorSpec {
   height?: number
   /** 'reference' pins the measured design; 'auto' varies the face per seed. */
   face?: 'reference' | 'auto'
+  variant?: ActorVariant
 }
 
 export type ActorMode = 'idle' | 'walk' | 'run' | 'carry' | 'arrest'
@@ -103,6 +119,33 @@ export const REFERENCE = {
 const SKIN = ['#f0c9a2', '#e2b58c', '#cf9a6b', '#b57d4f', '#95603a', '#71462a']
 const HAIR = ['#6b4229', '#241a12', '#3a2718', '#8b5a33', '#b98a55', '#2f2a28', '#d8c9a8']
 const CLOTH = ['#a85a2b', '#3f5a48', '#6b3b3b', '#494a58', '#2d5c66', '#7a4a63', '#8a6a3c', '#b08a5a']
+const SHIRTS = ['#b8c4cf', '#d8d2c4', '#7d8b7a', '#a4574f', '#5f6b7a', '#c9a86a', '#8e6d8e', '#4f6f5f', '#e0dcd2', '#6d7f96']
+const TROUSERS = ['#3b3f4a', '#2f2a26', '#4a4038', '#2b3a4a', '#55504a', '#3d3228', '#5a5348']
+const JACKETS = ['#3b4250', '#5a4a3a', '#4a3f4a', '#2e3b32', '#6b5a44', '#463f38']
+
+/* ------------------------------------------------------------------ */
+/* expressions - parameters only, no extra geometry                    */
+/* ------------------------------------------------------------------ */
+
+interface Face {
+  eyeYL: number
+  eyeYR: number
+  pupilDX: number
+  pupilDY: number
+  browDY: number
+  browTiltAdd: number
+  browScaleY: number
+  mouth: 'bar' | 'smile' | 'frown' | 'open'
+  mouthDY: number
+}
+
+const FACES: Record<Expression, Face> = {
+  neutral: { eyeYL: 1, eyeYR: 1, pupilDX: 0, pupilDY: 0, browDY: 0, browTiltAdd: 0, browScaleY: 1, mouth: 'bar', mouthDY: 0 },
+  alarmed: { eyeYL: 1.16, eyeYR: 1.16, pupilDX: 0, pupilDY: 0.0015, browDY: 0.0085, browTiltAdd: -0.16, browScaleY: 1.08, mouth: 'open', mouthDY: -0.003 },
+  suspicious: { eyeYL: 0.94, eyeYR: 0.62, pupilDX: 0.0045, pupilDY: 0, browDY: -0.0055, browTiltAdd: 0.22, browScaleY: 1.05, mouth: 'frown', mouthDY: 0 },
+  pleased: { eyeYL: 0.70, eyeYR: 0.70, pupilDX: 0, pupilDY: 0.001, browDY: 0.002, browTiltAdd: -0.05, browScaleY: 0.95, mouth: 'smile', mouthDY: 0 },
+  bored: { eyeYL: 0.58, eyeYR: 0.58, pupilDX: 0, pupilDY: -0.001, browDY: -0.0015, browTiltAdd: 0.02, browScaleY: 0.9, mouth: 'bar', mouthDY: 0 },
+}
 
 /* ------------------------------------------------------------------ */
 /* proportions - fractions of total height H                           */
@@ -160,6 +203,15 @@ interface Rig {
   hasMoustache: boolean
   browTilt: number
   stocky: number
+  outfit: Outfit
+  face: Face
+  shirt: string
+  inner: string
+  belt: string
+  hasBelt: boolean
+  hasBadge: boolean
+  hasEpaulettes: boolean
+  hasHat: boolean
 }
 
 const REF_SEED = 7
@@ -167,7 +219,7 @@ const REF_SEED = 7
 function buildRig(spec: ActorSpec): Rig {
   const rng = mulberry32((spec.seed || 1) * 2654435761 + 1013904223)
   const H = clamp(spec.height ?? 1.78, 1.3, 2.2)
-  const pin = spec.face === 'reference'
+  const pin = spec.face === 'reference' || (spec.face === undefined && spec.role === 'security')
   const p = spec.palette || { primary: REFERENCE.sweater }
   const role = spec.role
 
@@ -176,9 +228,40 @@ function buildRig(spec: ActorSpec): Rig {
 
   const skin = pin ? REFERENCE.skin : rng() < 0.45 ? REFERENCE.skin : SKIN[Math.floor(rng() * SKIN.length)]
   const hair = pin ? REFERENCE.hair : rng() < 0.4 ? REFERENCE.hair : HAIR[Math.floor(rng() * HAIR.length)]
-  const sweater = p.primary || REFERENCE.sweater
-  const trousers = p.secondary || (pin ? REFERENCE.trousers : CLOTH[Math.floor(rng() * CLOTH.length)])
-  const shoes = role === 'thief' ? '#141414' : REFERENCE.shoes
+
+  const v = spec.variant || {}
+  const pick1 = <T,>(list: T[]) => list[Math.floor(rng() * list.length) % list.length]
+
+  const outfit: Outfit =
+    v.outfit ||
+    (role === 'security' ? 'uniform' : role === 'thief' ? 'sweater' : pick1<Outfit>(['sweater', 'tee', 'shirt', 'jacket', 'tee', 'shirt', 'jacket']))
+  const expression: Expression =
+    v.expression || (pin ? 'neutral' : pick1<Expression>(['neutral', 'neutral', 'alarmed', 'suspicious', 'pleased', 'bored']))
+  const face = FACES[expression] || FACES.neutral
+
+  // visitors take normal clothes from the seed; teams keep the palette colour
+  const usePalette = role !== 'visitor'
+  let shirt = v.shirt || (usePalette && p.primary ? p.primary : pick1(SHIRTS))
+  let inner = shirt
+  let trousers = v.trousers || p.secondary || (pin ? REFERENCE.trousers : pick1(TROUSERS))
+  let shoes = v.shoes || (role === 'thief' ? '#141414' : REFERENCE.shoes)
+  let belt = v.belt || '#2a2019'
+  let rib = shadeHex(shirt, -0.12)
+
+  if (outfit === 'uniform') {
+    shirt = v.shirt || '#c9ad7e'
+    trousers = v.trousers || '#2a2f3a'
+    belt = v.belt || '#33261c'
+    shoes = v.shoes || '#1b1b1b'
+    rib = shadeHex(shirt, -0.16)
+  } else if (outfit === 'jacket') {
+    inner = v.shirt || (usePalette && p.primary ? p.primary : pick1(SHIRTS))
+    shirt = pick1(JACKETS)
+    trousers = v.trousers || p.secondary || pick1(TROUSERS)
+    rib = shadeHex(shirt, -0.1)
+  } else if (outfit === 'tee' || outfit === 'shirt') {
+    rib = shadeHex(shirt, -0.1)
+  }
 
   return {
     H,
@@ -221,13 +304,22 @@ function buildRig(spec: ActorSpec): Rig {
     skin,
     hair,
     hairStyle: pin ? 0 : Math.floor(rng() * 3),
-    sweater,
-    rib: pin ? REFERENCE.rib : new THREE.Color(sweater).multiplyScalar(0.62).getStyle(),
+    sweater: shirt,
+    rib,
     trousers,
     shoes,
     hasMoustache: pin ? true : rng() < 0.45,
     browTilt: pin ? 0.17 : 0.06 + rng() * 0.14,
     stocky,
+    outfit,
+    face,
+    shirt,
+    inner,
+    belt,
+    hasBelt: outfit === 'uniform' || outfit === 'jacket',
+    hasBadge: outfit === 'uniform',
+    hasEpaulettes: outfit === 'uniform',
+    hasHat: outfit === 'uniform' && (v.hat ?? true),
   }
 }
 
@@ -302,6 +394,24 @@ function headShape(a: number, b: number, c: number, p: number, jaw: number, cutY
       g.setIndex(keep)
     }
     g.computeVertexNormals()
+    return g
+  })
+}
+
+function starGeo(r: number) {
+  return geo(`star|${r.toFixed(3)}`, () => {
+    const sh = new THREE.Shape()
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2 - Math.PI / 2
+      const rr = i % 2 === 0 ? r : r * 0.44
+      const x = Math.cos(a) * rr
+      const y = Math.sin(a) * rr
+      if (i === 0) sh.moveTo(x, y)
+      else sh.lineTo(x, y)
+    }
+    sh.closePath()
+    const g = new THREE.ExtrudeGeometry(sh, { depth: 0.006, bevelEnabled: false })
+    g.center()
     return g
   })
 }
@@ -495,6 +605,11 @@ function Body({ rig: r, setJoint }: { rig: Rig; setJoint: (k: string) => (o: THR
   )
 
   const collar = React.useMemo(() => geo('collar', () => new THREE.TorusGeometry(0.056, 0.0115, 8, 20)), [])
+  const beltGeo = React.useMemo(() => geo('belt', () => new THREE.TorusGeometry(0.1285, 0.0135, 8, 26)), [])
+  const beltMat = mat(r.belt, 0.7)
+  const goldMat = mat('#d8b44a', 0.35, 0.65)
+  const hatMat = mat(shadeHex(r.shirt, -0.06), 0.85)
+  const hatBandMat = mat(r.belt, 0.7)
 
   // ---- limbs ---------------------------------------------------------
   const upperArmGeo = React.useMemo(() => geo('uarm', () => new THREE.CylinderGeometry(r.armR * 1.05, r.armR * 0.95, 0.116, 14, 1)), [r.armR])
@@ -522,9 +637,13 @@ function Body({ rig: r, setJoint }: { rig: Rig; setJoint: (k: string) => (o: THR
   const noseGeo = React.useMemo(() => geo('nose', () => new THREE.SphereGeometry(1, 14, 12)), [])
   const lobeGeo = React.useMemo(() => geo('lobe', () => new THREE.SphereGeometry(1, 12, 10)), [])
   const earGeo = React.useMemo(() => geo('ear', () => new THREE.SphereGeometry(1, 10, 8)), [])
+  const hatBrim = React.useMemo(() => geo('hatbrim', () => new THREE.CylinderGeometry(0.1165, 0.1195, 0.0105, 22)), [])
+  const hatCrown = React.useMemo(() => geo('hatcrown', () => new THREE.CylinderGeometry(0.0715, 0.0855, 0.046, 20)), [])
+  const hatBand = React.useMemo(() => geo('hatband', () => new THREE.CylinderGeometry(0.0800, 0.0845, 0.013, 20)), [])
 
   if (typeof window !== 'undefined') (window as any).__rig = r
   const chin = r.chinY
+  const f = r.face
   const eyeZ = 0.0755
   const spineBase = r.hemY + 0.026
 
@@ -534,7 +653,49 @@ function Body({ rig: r, setJoint }: { rig: Rig; setJoint: (k: string) => (o: THR
       <group ref={setJoint('hips')} position={[0, r.crotchY, 0]}>
         <group ref={setJoint('spine')} position={[0, spineBase - r.crotchY, 0]}>
           <mesh geometry={torso} material={sweaterMat} position={[0, 0.579 - spineBase, 0]} castShadow receiveShadow />
-          <mesh geometry={hem} material={ribMat} position={[0, 0.435 - spineBase, 0]} castShadow />
+          {r.outfit !== 'uniform' && <mesh geometry={hem} material={ribMat} position={[0, 0.435 - spineBase, 0]} castShadow />}
+          {r.hasBelt && (
+            <mesh geometry={beltGeo} material={beltMat} position={[0, 0.446 - spineBase, 0]} scale={[1, 1, 0.82]} castShadow />
+          )}
+          {r.hasBelt && (
+            <mesh geometry={browGeo} material={goldMat} position={[0, 0.446 - spineBase, 0.103]} scale={[0.032, 0.024, 0.009]} />
+          )}
+          {r.hasBadge && (
+            <mesh geometry={starGeo(0.024)} material={goldMat} position={[0.052, 0.652 - spineBase, 0.098]} rotation={[0.12, 0, 0]} />
+          )}
+          {r.hasBadge &&
+            [0, 1, 2].map((i) => (
+              <mesh
+                key={`btn${i}`}
+                geometry={lobeGeo}
+                material={goldMat}
+                position={[0, 0.700 - i * 0.045 - spineBase, 0.1015]}
+                scale={[0.0075, 0.0075, 0.006]}
+              />
+            ))}
+          {r.hasEpaulettes &&
+            [-1, 1].map((s) => (
+              <mesh
+                key={`ep${s}`}
+                geometry={browGeo}
+                material={mat(shadeHex(r.shirt, -0.16), 0.85)}
+                position={[s * 0.076, 0.7235 - spineBase, 0.002]}
+                rotation={[0, 0, -s * 0.36]}
+                scale={[0.058, 0.012, 0.034]}
+                castShadow
+              />
+            ))}
+          {r.outfit === 'jacket' &&
+            [-1, 1].map((s) => (
+              <mesh
+                key={`lap${s}`}
+                geometry={browGeo}
+                material={mat(r.inner, 0.85)}
+                position={[s * 0.045, 0.678 - spineBase, 0.099]}
+                rotation={[0, 0, s * 0.34]}
+                scale={[0.032, 0.098, 0.007]}
+              />
+            ))}
           <mesh
             geometry={collar}
             material={mat(shadeHex(r.sweater, -0.10), 0.9)}
@@ -571,6 +732,13 @@ function Body({ rig: r, setJoint }: { rig: Rig; setJoint: (k: string) => (o: THR
                 />
               ))}
 
+              {r.hasHat && (
+                <group>
+                  <mesh geometry={hatBrim} material={hatMat} position={[0, 0.9805 - chin, 0.004]} castShadow />
+                  <mesh geometry={hatCrown} material={hatMat} position={[0, 1.0055 - chin, 0.004]} castShadow />
+                  <mesh geometry={hatBand} material={hatBandMat} position={[0, 0.9945 - chin, 0.004]} />
+                </group>
+              )}
               {[-1, 1].map((s) => (
                 <mesh
                   key={`ear${s}`}
@@ -581,34 +749,37 @@ function Body({ rig: r, setJoint }: { rig: Rig; setJoint: (k: string) => (o: THR
                 />
               ))}
 
-              {[-1, 1].map((s) => (
-                <group key={`eye${s}`} position={[s * r.eyeX, r.eyeY - chin, eyeZ]}>
-                  <mesh geometry={eyeGeo} material={whiteMat} scale={[r.eyeRX, r.eyeRY, r.eyeRZ]} />
-                  <mesh
-                    geometry={pupilGeo}
-                    material={pupilMat}
-                    position={[0, -0.0015, r.eyeRZ * 1.05]}
-                    rotation={[Math.PI / 2, 0, 0]}
-                    scale={[r.pupilR, 0.006, r.pupilR]}
-                  />
-                  <mesh
-                    geometry={lidGeo}
-                    material={browMat}
-                    position={[0, 0, r.eyeRZ * 0.42]}
-                    rotation={[0, 0, -0.06]}
-                    scale={[r.eyeRX * 0.99, r.eyeRY * 0.99, r.eyeRX * 0.99]}
-                  />
-                </group>
-              ))}
+              {[-1, 1].map((s) => {
+                const ey = s < 0 ? f.eyeYL : f.eyeYR
+                return (
+                  <group key={`eye${s}`} position={[s * r.eyeX, r.eyeY - chin, eyeZ]}>
+                    <mesh geometry={eyeGeo} material={whiteMat} scale={[r.eyeRX, r.eyeRY * ey, r.eyeRZ]} />
+                    <mesh
+                      geometry={pupilGeo}
+                      material={pupilMat}
+                      position={[f.pupilDX * s, -0.0015 + f.pupilDY, r.eyeRZ * 1.05]}
+                      rotation={[Math.PI / 2, 0, 0]}
+                      scale={[r.pupilR, 0.006, r.pupilR]}
+                    />
+                    <mesh
+                      geometry={lidGeo}
+                      material={browMat}
+                      position={[0, 0, r.eyeRZ * 0.42]}
+                      rotation={[0, 0, -0.06]}
+                      scale={[r.eyeRX * 0.99, r.eyeRY * ey * 0.99, r.eyeRX * 0.99]}
+                    />
+                  </group>
+                )
+              })}
 
               {[-1, 1].map((s) => (
                 <mesh
                   key={`brow${s}`}
                   geometry={lobeGeo}
                   material={browMat}
-                  position={[s * r.eyeX, r.browY - chin, 0.0665]}
-                  rotation={[0.1, s * 0.12, -s * r.browTilt]}
-                  scale={[r.browW, r.browH, 0.0135]}
+                  position={[s * r.eyeX, r.browY - chin + f.browDY, 0.0665]}
+                  rotation={[0.1, s * 0.12, -s * (r.browTilt + f.browTiltAdd)]}
+                  scale={[r.browW, r.browH * f.browScaleY, 0.0135]}
                   castShadow
                 />
               ))}
@@ -638,7 +809,23 @@ function Body({ rig: r, setJoint }: { rig: Rig; setJoint: (k: string) => (o: THR
                 </group>
               )}
 
-              <mesh geometry={lobeGeo} material={mouthMat} position={[0, r.mouthY - chin, 0.0835]} scale={[r.mouthW, 0.0068, 0.011]} />
+              {f.mouth === 'bar' && (
+                <mesh geometry={lobeGeo} material={mouthMat} position={[0, r.mouthY - chin + f.mouthDY, 0.0835]} scale={[r.mouthW, 0.0068, 0.011]} />
+              )}
+              {f.mouth === 'open' && (
+                <mesh geometry={lobeGeo} material={mouthMat} position={[0, r.mouthY - chin + f.mouthDY, 0.0835]} scale={[r.mouthW * 0.88, 0.017, 0.012]} />
+              )}
+              {(f.mouth === 'smile' || f.mouth === 'frown') &&
+                [-1, 1].map((s) => (
+                  <mesh
+                    key={`mo${s}`}
+                    geometry={lobeGeo}
+                    material={mouthMat}
+                    position={[s * r.mouthW * 0.46, r.mouthY - chin + f.mouthDY + 0.003, 0.0835]}
+                    rotation={[0, 0, s * (f.mouth === 'smile' ? 0.28 : -0.28)]}
+                    scale={[r.mouthW * 0.62, 0.0062, 0.011]}
+                  />
+                ))}
             </group>
 
             {/* ---------------- arms ---------------- */}
@@ -679,6 +866,32 @@ function Body({ rig: r, setJoint }: { rig: Rig; setJoint: (k: string) => (o: THR
 /* the actor                                                           */
 /* ------------------------------------------------------------------ */
 
+/** The approved character in sheriff uniform. Same face, same proportions. */
+export function policeSpec(seed = 3, height = 1.78): ActorSpec {
+  return {
+    role: 'security',
+    palette: { primary: '#c9ad7e' },
+    seed,
+    height,
+    face: 'reference',
+    variant: { outfit: 'uniform', expression: 'neutral', hat: true },
+  }
+}
+
+/** A consistent, seed-driven NPC: outfit and expression both come from the seed. */
+export function npcSpec(seed: number, height?: number): ActorSpec {
+  const rng = mulberry32((seed || 1) * 7919 + 13)
+  const outfit = (['tee', 'shirt', 'jacket', 'sweater'] as Outfit[])[Math.floor(rng() * 4) % 4]
+  const expression = (['neutral', 'alarmed', 'suspicious', 'pleased', 'bored'] as Expression[])[Math.floor(rng() * 5) % 5]
+  return {
+    role: 'visitor',
+    palette: { primary: '' },
+    seed,
+    height: height ?? 1.60 + rng() * 0.26,
+    variant: { outfit, expression },
+  }
+}
+
 const MODES: ActorMode[] = ['idle', 'walk', 'run', 'carry', 'arrest']
 
 export function Actor(props: ActorProps): JSX.Element {
@@ -686,7 +899,12 @@ export function Actor(props: ActorProps): JSX.Element {
   const rig = React.useMemo(
     () => buildRig(spec),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [spec.seed, spec.role, spec.height, spec.face, spec.palette?.primary, spec.palette?.secondary, spec.palette?.accent],
+    [
+      spec.seed, spec.role, spec.height, spec.face,
+      spec.palette?.primary, spec.palette?.secondary, spec.palette?.accent,
+      spec.variant?.outfit, spec.variant?.expression, spec.variant?.hat,
+      spec.variant?.shirt, spec.variant?.trousers, spec.variant?.shoes, spec.variant?.belt,
+    ],
   )
   const joints = React.useRef<Joints>({})
   const setJoint = React.useCallback((k: string) => (o: THREE.Group | null) => {

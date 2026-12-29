@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
-import { Actor, type ActorMode, type ActorState } from '../scene/characters'
+import { Actor, policeSpec, npcSpec, type ActorMode, type ActorState } from '../scene/characters'
 
 export interface Motion {
   moving: boolean
@@ -122,16 +122,23 @@ export function Character({
   })
 
   const seed = useMemo(() => hashName(name || variant?.shirt || 'visitor'), [name, variant?.shirt])
-  const spec = useMemo(() => ({
-    role: (variant && !name ? 'visitor' : team) as 'thief' | 'security' | 'visitor',
-    palette: {
-      primary: variant?.shirt || color,
-      secondary: variant?.trousers,
-      accent: variant?.accent || color,
-    },
-    seed,
-    height: 1.78 * scale,
-  }), [variant, name, team, color, seed, scale])
+  const spec = useMemo(() => {
+    const h = 1.78 * scale
+    // the guard wears the uniform; visitors get ordinary clothes from their own
+    // seed, so the same person looks the same on every client and every run
+    if (variant && !name) return npcSpec(seed, h)
+    if (team === 'security') return policeSpec(seed, h)
+    return {
+      role: 'thief' as const,
+      palette: {
+        primary: variant?.shirt || color,
+        secondary: variant?.trousers,
+        accent: variant?.accent || color,
+      },
+      seed,
+      height: h,
+    }
+  }, [variant, name, team, color, seed, scale])
 
   const tag = useMemo(() => (showTag && name ? tagTexture(name, color) : null), [showTag, name, color])
   const blob = useMemo(shadowTexture, [])
