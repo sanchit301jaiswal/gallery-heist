@@ -174,3 +174,22 @@ Evidence:
 - `scripts/sittest2.mjs`, socket dev build, at vb4, vb5 and vb11: 12/12 samples with the client on `sit` and the server snapshot on `sit`, seat ids vb4-2, vb5-1, vb11-2.
 
 Earlier headless probe of the pause is still unproven (see 7:16pm).
+
+## 9:42pm - the crowd was standing inside itself
+
+Diagnosis from shared/crowd.js: every visitor had its own route (no shared path), but
+the separation pass only nudged *walkers*, used a 0.66 m radius (narrower than two
+people) and was uncapped, and visitors arriving at a station snapped exactly onto it.
+Measured over two simulated minutes at 100 visitors: the closest two standing visitors
+were 0.02 m apart, i.e. the same body. That is the swarm.
+
+Fix: one deterministic separation pass over every pair who is not seated, 0.9 m radius,
+capped at 0.09 m per tick, with a derived direction for exactly-coincident pairs so they
+cannot stay welded; a stable per-visitor offset so two people never aim at the same
+square metre; talkers stand off their station by that offset; the "arrived" radius widened
+so a shove cannot stop anyone settling into a stare or a conversation.
+
+scripts/crowd-separation-test.mjs: 7/7 - same seed gives the same crowd, closest standing
+pair 0.82 m, 15 staring / 14 seated / 16 talking / 55 walking, nobody out of the building,
+count exact. Suites unchanged: rules 69/69, items 26/26, cell 43/43, eight-socket PASS.
+Screenshot: /downloads/shots/crowd-separated.png.

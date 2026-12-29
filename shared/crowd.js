@@ -253,6 +253,10 @@ export function createCrowd(seed, count) {
       route,
       speed,
       moving: true,
+      // a stable personal offset: two people rarely stand on the same tile,
+      // and it is what stops a knot of visitors collapsing into one body
+      offx: between(rng, -0.42, 0.42),
+      offz: between(rng, -0.42, 0.42),
       phase: rng() * Math.PI * 2,
       sway: rng() * Math.PI * 2,
       gesture: 0,
@@ -287,10 +291,56 @@ function arrive(v, st) {
   } else if (kind === 'talk') {
     v.state = 'talk'
     v.timer = between(v.rng, 26, 70)
-    v.x = st.x; v.z = st.z
+    // stand in the knot but not on the person beside you
+    v.x = st.x + v.offx * 0.7; v.z = st.z + v.offz * 0.7
     v.targetYaw = st.yaw
   } else {
     v.i++
+  }
+}
+
+// How close two visitors may stand before they start making room for each
+// other, and how far one tick may push them. The cap is what keeps it from
+// looking like a shove: at a 10 Hz tick a full 0.04 m per step is 0.4 m/s.
+const SEP_RADIUS = 0.9
+const SEP_MAX = 0.09
+
+/**
+ * Make room. Every pair of visitors who are not seated pushes apart along the
+ * line between them, in index order, so both sides of the network compute the
+ * same result from the same seed. Seated visitors are anchored to their seat
+ * and never pushed - a bench row is meant to be shoulder to shoulder.
+ */
+function separate(vs) {
+  for (let a = 0; a < vs.length; a++) {
+    const A = vs[a]
+    if (A.state === 'sit') continue
+    for (let b = a + 1; b < vs.length; b++) {
+      const B = vs[b]
+      if (B.state === 'sit') continue
+      const dx = B.x - A.x, dz = B.z - A.z
+      const d2 = dx * dx + dz * dz
+      if (d2 > SEP_RADIUS * SEP_RADIUS) continue
+      let ux, uz, d
+      if (d2 < 1e-9) {
+        // two bodies exactly on top of each other have no line between them to
+        // push along, so pick one from the pair's own indices - deterministic,
+        // and it unsticks the pair instead of leaving them welded together
+        const ang = ((a + 1) * 2.399963 + b * 0.7853981) % (Math.PI * 2)
+        ux = Math.cos(ang); uz = Math.sin(ang); d = 0
+      } else {
+        d = Math.sqrt(d2); ux = dx / d; uz = dz / d
+      }
+      const push = Math.min(SEP_MAX, (SEP_RADIUS - d) * 0.5)
+      A.x -= ux * push; A.z -= uz * push
+      B.x += ux * push; B.z += uz * push
+    }
+  }
+  for (let k = 0; k < vs.length; k++) {
+    const v = vs[k]
+    if (v.state === 'sit') continue
+    const r = resolveCollision(v.x, v.z, 0.3)
+    v.x = r.x; v.z = r.z
   }
 }
 
@@ -309,10 +359,14 @@ export function stepCrowd(crowd, dt) {
 
     if (v.state === 'walk') {
       const st = stationAt(v)
-      const tx = sx(st), tz = sz(st)
+      const loose = !Array.isArray(st) && (st.kind === 'view' || st.kind === 'talk')
+      const tx = sx(st) + (loose ? v.offx : 0), tz = sz(st) + (loose ? v.offz : 0)
       const dx = tx - v.x, dz = tz - v.z
       const d = Math.hypot(dx, dz)
-      const reach = Array.isArray(st) ? 0.5 : (st.kind === 'seat' || st.kind === 'talk' ? 0.36 : 0.42)
+      // standing visitors keep making room for each other, so the radius that
+      // counts as "arrived" has to be wider than the shove or nobody ever
+      // settles into a stare or a conversation
+      const reach = Array.isArray(st) ? 0.6 : (st.kind === 'talk' ? 0.95 : st.kind === 'seat' ? 0.5 : 0.7)
       if (d < reach) { arrive(v, st); v.moving = false; continue }
       // a person's pace drifts a little rather than holding one exact speed
       const sp = v.speed * (1 + 0.1 * Math.sin(t * 0.6 + v.sway))
@@ -346,27 +400,10 @@ export function stepCrowd(crowd, dt) {
     else v.gesture = Math.max(0, v.gesture - dt * 2)
   }
 
-  // keep bodies from stacking: a light shove apart, walkers only
-  for (let a = 0; a < vs.length; a++) {
-    const va = vs[a]
-    if (!va.moving) continue
-    for (let b = a + 1; b < vs.length; b++) {
-      const vb = vs[b]
-      let dx = vb.x - va.x
-      let dz = vb.z - va.z
-      const d2 = dx * dx + dz * dz
-      if (d2 > 0.44 || d2 < 1e-6) continue
-      const d = Math.sqrt(d2)
-      const push = (0.66 - d) * 0.5
-      dx /= d; dz /= d
-      const ra = resolveCollision(va.x - dx * push, va.z - dz * push, 0.3)
-      va.x = ra.x; va.z = ra.z
-      if (vb.moving) {
-        const rb = resolveCollision(vb.x + dx * push, vb.z + dz * push, 0.3)
-        vb.x = rb.x; vb.z = rb.z
-      }
-    }
-  }
+  // keep bodies from stacking. The old pass only nudged walkers and used a
+  // 0.66 m radius, which is narrower than two people, so a knot of talkers
+  // could absorb everyone who walked into it and the crowd read as a blob.
+  separate(vs)
 }
 
 /** Step until the crowd's clock reaches `t`, so a late joiner lands in step. */

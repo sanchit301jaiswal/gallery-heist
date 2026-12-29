@@ -281,6 +281,7 @@ function Controller({
       const dbg: any = ((window as any).__dbg ||= { frames: 0, sent: 0 })
       dbg.frames++
       dbg.keys = [...input.keys]
+      dbg.yaw = input.yaw
 
       const cp = input.pitch, cy = input.yaw
       const px = playerPos.current.x, pz = playerPos.current.z

@@ -34,6 +34,11 @@ const code = await host.page.$eval('.roomcode', el => el.textContent.trim()).cat
 console.log('ROOM', code, 'errors', JSON.stringify(host.errs.slice(0, 3)))
 const B = await launch()
 const guest = await open(B, 'Riya')
+// the name field must actually hold a name or the button is disabled (which is
+// the exact bug the user hit): set it and verify before joining
+await guest.page.click('input[placeholder="e.g. Sanchit"]', { clickCount: 3 })
+await guest.page.type('input[placeholder="e.g. Sanchit"]', 'Riya', { delay: 25 })
+console.log('guest name field:', JSON.stringify(await guest.page.$eval('input[placeholder="e.g. Sanchit"]', el => el.value)))
 await guest.page.type('input[placeholder="ABC123"]', code)
 await guest.page.evaluate(() => [...document.querySelectorAll('.btn')].find(x => /^join/i.test(x.textContent.trim()))?.click())
 await sleep(45000)

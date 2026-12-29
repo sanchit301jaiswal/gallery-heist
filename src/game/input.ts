@@ -17,6 +17,17 @@ export const input = {
   dropPressed: false
 }
 
+// Physical keys, not letters: event.key changes under caps lock, on a Dvorak
+// or AZERTY layout and in some IME states, and losing a round because caps lock
+// was on is a stupid way to lose a round.
+const CODE_TO_KEY: Record<string, string> = {
+  KeyW: 'w', KeyA: 'a', KeyS: 's', KeyD: 'd',
+  KeyE: 'e', KeyC: 'c', KeyF: 'f', KeyQ: 'q',
+  Space: ' ', ShiftLeft: 'shift', ShiftRight: 'shift',
+  ArrowUp: 'arrowup', ArrowDown: 'arrowdown', ArrowLeft: 'arrowleft', ArrowRight: 'arrowright'
+}
+const keyOf = (e: KeyboardEvent) => CODE_TO_KEY[e.code] || e.key.toLowerCase()
+
 const MOVE_KEYS = new Set([
   'w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift',
   ' ', 'c', 'f', 'q', '1', '2', '3', 'x'
@@ -24,7 +35,7 @@ const MOVE_KEYS = new Set([
 
 export function initInput(el: HTMLElement) {
   const kd = (e: KeyboardEvent) => {
-    const k = e.key.toLowerCase()
+    const k = keyOf(e)
     if (MOVE_KEYS.has(k) || k === 'e') {
       if (k === 'e' && !input.eHeld) input.ePressed = true
       if (k === 'e') input.eHeld = true
@@ -39,7 +50,7 @@ export function initInput(el: HTMLElement) {
     }
   }
   const ku = (e: KeyboardEvent) => {
-    const k = e.key.toLowerCase()
+    const k = keyOf(e)
     input.keys.delete(k)
     // ePressed is consumed by the interaction tick, not cleared here: a quick
     // tap can start and end between two ticks and must still register
