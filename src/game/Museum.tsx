@@ -17,14 +17,14 @@ function useMats(q: Quality) {
     const goldDark = new THREE.MeshStandardMaterial({ color: '#c2ab72', metalness: 0.95, roughness: 0.4, envMapIntensity: 1.2 })
     const bronze = new THREE.MeshStandardMaterial({ color: '#8a6a3c', metalness: 0.95, roughness: 0.35, envMapIntensity: 1.2 })
     const wall = new THREE.MeshStandardMaterial({
-      map: (() => { const t = brickTexture('#b98b5e', 7).clone(); t.needsUpdate = true; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(3, 3); return t })(), roughness: 0.92, metalness: 0.0, envMapIntensity: 0.25
+      map: (() => { const t = marbleTexture('#f4efe4', '#ddd4c2', 3).clone(); t.needsUpdate = true; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(2, 2); return t })(), roughness: 0.55, metalness: 0.03, envMapIntensity: 0.6
     })
-    const trim = new THREE.MeshStandardMaterial({ color: '#cdae83', roughness: 0.72, metalness: 0.04, envMapIntensity: 0.3 })
+    const trim = new THREE.MeshStandardMaterial({ color: '#efe8da', roughness: 0.5, metalness: 0.05, envMapIntensity: 0.55 })
     const wood = new THREE.MeshStandardMaterial({ color: '#a97a4c', roughness: 0.68, metalness: 0.05, envMapIntensity: 0.35 })
     const woodDark = new THREE.MeshStandardMaterial({ map: woodTexture('#33200f'), roughness: 0.55, metalness: 0.1 })
-    const marbleLight = new THREE.MeshStandardMaterial({ map: marbleTexture('#e8dcc4', '#bda882', 3), roughness: 0.35, metalness: 0.04, envMapIntensity: 0.7 })
-    const marbleWhite = new THREE.MeshStandardMaterial({ color: '#f6f0e4', roughness: 0.3, metalness: 0.02, envMapIntensity: 0.7 })
-    const ceiling = new THREE.MeshStandardMaterial({ map: ceilingTexture(4), roughness: 0.9, metalness: 0.0 })
+    const marbleLight = new THREE.MeshStandardMaterial({ map: marbleTexture('#f6f1e6', '#d9d0bd', 3), roughness: 0.3, metalness: 0.04, envMapIntensity: 0.8 })
+    const marbleWhite = new THREE.MeshStandardMaterial({ color: '#fbf7ee', roughness: 0.28, metalness: 0.02, envMapIntensity: 0.85 })
+    const ceiling = new THREE.MeshStandardMaterial({ map: ceilingTexture(4), color: '#f2ece0', roughness: 0.8, metalness: 0.0 })
     const dark = new THREE.MeshStandardMaterial({ color: '#14100c', roughness: 0.95 })
     return { gold, goldDark, bronze, wall, trim, wood, woodDark, marbleLight, marbleWhite, ceiling, dark }
   }, [q.name])

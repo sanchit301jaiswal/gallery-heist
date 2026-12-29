@@ -90,8 +90,62 @@ const bench = await page.evaluate(() => {
 })
 console.log('bench', JSON.stringify(bench))
 if (bench) await walkTo(bench.x, bench.z + 1.2)
-await page.evaluate((id) => window.__ggh?.net?.sendAction?.('forge', { painting: id, quality: 72 }), target.id)
-await sleep(900)
+await sleep(500)
+const pBench = await prompt()
+check('the table offers the forge', /forge/i.test(pBench), pBench)
+await page.keyboard.press('e')
+await sleep(1500)
+const forgeOpen = await page.evaluate(() => !!document.querySelector('.forge-root'))
+check('the painting screen opens', forgeOpen)
+if (forgeOpen) {
+  for (let i = 0; i < 8; i++) {
+    const d = await page.evaluate(() => {
+      const img = document.querySelector('.forge-root img')
+      const c = document.querySelector('[data-testid="forge-canvas"]')
+      const wrap = document.querySelector('.forge-canvas-wrap')
+      const r = c?.getBoundingClientRect()
+      return {
+        imgs: document.querySelectorAll('.forge-root img').length,
+        srcLen: img ? (img.getAttribute('src') || '').length : 0,
+        complete: img ? img.complete : null,
+        natural: img ? `${img.naturalWidth}x${img.naturalHeight}` : null,
+        wrap: wrap ? `${wrap.clientWidth}x${wrap.clientHeight}` : null,
+        canvas: r ? `${Math.round(r.width)}x${Math.round(r.height)}` : null,
+      }
+    })
+    console.log('  forge layout', i, JSON.stringify(d))
+    if (d.canvas && d.canvas !== '0x0') break
+    await sleep(800)
+  }
+}
+if (forgeOpen) {
+  const c = await page.evaluate(() => {
+    const el = document.querySelector('[data-testid="forge-canvas"]')
+    if (!el) return null
+    const r = el.getBoundingClientRect()
+    return { x: r.x, y: r.y, w: r.width, h: r.height }
+  })
+  console.log('canvas', JSON.stringify(c))
+  if (c) {
+    await page.evaluate(() => document.querySelector('[data-brush-id="thick"]')?.click())
+    for (let i = 0; i < 6; i++) {
+      const y = c.y + c.h * (0.15 + i * 0.13)
+      await page.mouse.move(c.x + c.w * 0.08, y)
+      await page.mouse.down()
+      for (let k = 1; k <= 10; k++) {
+        await page.mouse.move(c.x + c.w * (0.08 + k * 0.084), y + Math.sin(k) * 6)
+        await sleep(16)
+      }
+      await page.mouse.up()
+      await sleep(120)
+    }
+    const like = await page.evaluate(() => document.querySelector('.forge-root')?.getAttribute('data-likeness'))
+    console.log('likeness after blocking in:', like)
+    await page.evaluate(() => document.querySelector('[data-action="finish"]')?.click())
+    await sleep(1200)
+  }
+}
+await sleep(700)
 const afterForge = await me()
 check('a forgery exists for that painting', afterForge && afterForge.forgeries && afterForge.forgeries[target.id] !== undefined,
   JSON.stringify(afterForge?.forgeries))
@@ -124,6 +178,8 @@ if (box) {
     }
     await page.mouse.up()
     await sleep(250)
+    const foot = await page.evaluate(() => document.querySelector('.cut-foot')?.textContent || '')
+    console.log('  after edge drag:', foot.replace(/\s+/g, ' ').slice(0, 90))
   }
 }
 await sleep(1400)
