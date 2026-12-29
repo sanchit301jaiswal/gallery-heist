@@ -23,7 +23,7 @@ export function Effects({ q, onFail }: { q: Quality; onFail: () => void }) {
       <EffectComposer multisampling={q.name === 'high' ? 4 : 0} enableNormalPass={q.name === 'high'}>
         {q.name === 'high' ? (
           <SSAO
-            intensity={10}
+            intensity={7}
             radius={0.12}
             luminanceInfluence={0.55}
             color={[0,0,0] as any}
@@ -35,8 +35,8 @@ export function Effects({ q, onFail }: { q: Quality; onFail: () => void }) {
           />
         ) : null}
         <Bloom
-          intensity={q.name === 'high' ? 0.32 : 0.26}
-          luminanceThreshold={1.05}
+          intensity={q.name === 'high' ? 0.22 : 0.18}
+          luminanceThreshold={1.25}
           luminanceSmoothing={0.28}
           mipmapBlur
           radius={0.6}

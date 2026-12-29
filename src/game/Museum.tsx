@@ -5,24 +5,24 @@ import { useFrame } from '@react-three/fiber'
 import { WALLS, ROOMS, PAINTINGS, BENCHES, PEDESTALS, ESCAPE } from '../../shared/world.js'
 import {
   marbleTexture, woodTexture, plasterTexture, carpetTexture,
-  ceilingTexture, artTexture, plaqueTexture
+  ceilingTexture, artTexture, plaqueTexture, contactShadowTexture
 } from './textures'
 import type { Quality } from './quality'
 
 /* ---------------------------------------------------------------- helpers */
 function useMats(q: Quality) {
   return useMemo(() => {
-    const gold = new THREE.MeshStandardMaterial({ color: '#c9a227', metalness: 1, roughness: 0.3, envMapIntensity: 1.5 })
-    const goldDark = new THREE.MeshStandardMaterial({ color: '#8c6f1e', metalness: 1, roughness: 0.42, envMapIntensity: 1.2 })
+    const gold = new THREE.MeshStandardMaterial({ color: '#d8c07a', metalness: 1, roughness: 0.28, envMapIntensity: 1.6 })
+    const goldDark = new THREE.MeshStandardMaterial({ color: '#c2ab72', metalness: 0.95, roughness: 0.4, envMapIntensity: 1.2 })
     const bronze = new THREE.MeshStandardMaterial({ color: '#8a6a3c', metalness: 0.95, roughness: 0.35, envMapIntensity: 1.2 })
     const wall = new THREE.MeshStandardMaterial({
-      map: plasterTexture('#c2b197'), roughness: 0.94, metalness: 0.0, envMapIntensity: 0.25
+      map: plasterTexture('#f0e7d4'), roughness: 0.9, metalness: 0.0, envMapIntensity: 0.3
     })
-    const trim = new THREE.MeshStandardMaterial({ color: '#efe6d4', roughness: 0.6, metalness: 0.05 })
-    const wood = new THREE.MeshStandardMaterial({ map: woodTexture('#4b2f1c'), roughness: 0.62, metalness: 0.08, envMapIntensity: 0.5 })
+    const trim = new THREE.MeshStandardMaterial({ color: '#fbf5e8', roughness: 0.55, metalness: 0.04 })
+    const wood = new THREE.MeshStandardMaterial({ color: '#e6dcc6', roughness: 0.6, metalness: 0.05, envMapIntensity: 0.4 })
     const woodDark = new THREE.MeshStandardMaterial({ map: woodTexture('#33200f'), roughness: 0.55, metalness: 0.1 })
-    const marbleLight = new THREE.MeshStandardMaterial({ map: marbleTexture('#f2ece1', '#8d8578', 3), roughness: 0.16, metalness: 0.05, envMapIntensity: 0.9 })
-    const marbleWhite = new THREE.MeshStandardMaterial({ color: '#e9e2d6', roughness: 0.35, metalness: 0.02, envMapIntensity: 0.6 })
+    const marbleLight = new THREE.MeshStandardMaterial({ map: marbleTexture('#f7f2e7', '#d3c9b6', 3), roughness: 0.16, metalness: 0.05, envMapIntensity: 1.0 })
+    const marbleWhite = new THREE.MeshStandardMaterial({ color: '#f6f0e4', roughness: 0.3, metalness: 0.02, envMapIntensity: 0.7 })
     const ceiling = new THREE.MeshStandardMaterial({ map: ceilingTexture(4), roughness: 0.9, metalness: 0.0 })
     const dark = new THREE.MeshStandardMaterial({ color: '#14100c', roughness: 0.95 })
     return { gold, goldDark, bronze, wall, trim, wood, woodDark, marbleLight, marbleWhite, ceiling, dark }
@@ -61,6 +61,17 @@ function labelSprite(text: string, color = '#e9d8a8', w = 512, h = 128) {
   return t
 }
 
+/* -------------------------------------------------------- contact shadows */
+function Contact({ x, z, size = 2, opacity = 0.6 }: { x: number; z: number; size?: number; opacity?: number }) {
+  const tex = useMemo(() => contactShadowTexture(), [])
+  return (
+    <mesh rotation-x={-Math.PI / 2} position={[x, 0.016, z]}>
+      <planeGeometry args={[size, size]} />
+      <meshBasicMaterial map={tex} transparent depthWrite={false} opacity={opacity} />
+    </mesh>
+  )
+}
+
 /* ------------------------------------------------------------------ floor */
 function FloorPiece({ rect, base }: { rect: number[], base: THREE.Texture }) {
   const [x1, z1, x2, z2] = rect
@@ -70,7 +81,7 @@ function FloorPiece({ rect, base }: { rect: number[], base: THREE.Texture }) {
     t.needsUpdate = true
     t.wrapS = t.wrapT = THREE.RepeatWrapping
     t.repeat.set(w / 2.4, d / 2.4)
-    return new THREE.MeshStandardMaterial({ map: t, roughness: 0.22, metalness: 0.08, envMapIntensity: 0.85 })
+    return new THREE.MeshStandardMaterial({ map: t, roughness: 0.18, metalness: 0.06, envMapIntensity: 1.05 })
   }, [base, w, d])
   return (
     <mesh rotation-x={-Math.PI / 2} position={[(x1 + x2) / 2, 0, (z1 + z2) / 2]} receiveShadow>
@@ -83,13 +94,13 @@ function FloorPiece({ rect, base }: { rect: number[], base: THREE.Texture }) {
 function Carpet({ rect }: { rect: number[] }) {
   const [x1, z1, x2, z2] = rect
   const mat = useMemo(() => {
-    const t = carpetTexture('#5b1d22').clone()
+    const t = carpetTexture('#8d6a6e').clone()
     t.needsUpdate = true
     t.wrapS = t.wrapT = THREE.RepeatWrapping
     t.repeat.set(2, 3)
     return new THREE.MeshStandardMaterial({ map: t, roughness: 0.95, metalness: 0 })
   }, [])
-  const w = (x2 - x1) * 0.44, d = (z2 - z1) * 0.5
+  const w = (x2 - x1) * 0.3, d = (z2 - z1) * 0.34
   return (
     <mesh rotation-x={-Math.PI / 2} position={[(x1 + x2) / 2, 0.012, (z1 + z2) / 2]} receiveShadow>
       <planeGeometry args={[w, d]} />
@@ -118,13 +129,13 @@ function Walls({ mats, q }: { mats: ReturnType<typeof useMats>; q: Quality }) {
               <primitive object={mats.wall} attach="material" />
             </mesh>
             {/* wainscot */}
-            <mesh position={[cx, 0.66, cz]} castShadow receiveShadow>
-              <boxGeometry args={[cw + (alongX ? 0 : 0.1), 1.32, cd + (alongX ? 0.1 : 0)]} />
-              <primitive object={mats.wood} attach="material" />
+            <mesh position={[cx, 0.5, cz]} castShadow receiveShadow>
+              <boxGeometry args={[cw + (alongX ? 0 : 0.07), 1.0, cd + (alongX ? 0.07 : 0)]} />
+              <primitive object={mats.marbleLight} attach="material" />
             </mesh>
             {/* dado rail */}
-            <mesh position={[cx, 1.36, cz]}>
-              <boxGeometry args={[cw + (alongX ? 0 : 0.14), 0.07, cd + (alongX ? 0.14 : 0)]} />
+            <mesh position={[cx, 1.02, cz]}>
+              <boxGeometry args={[cw + (alongX ? 0 : 0.11), 0.05, cd + (alongX ? 0.11 : 0)]} />
               <primitive object={mats.goldDark} attach="material" />
             </mesh>
             {/* cornice */}
@@ -187,6 +198,7 @@ function Atrium({ mats, q }: { mats: ReturnType<typeof useMats>; q: Quality }) {
     <group>
       {cols.map(([x, z], i) => (
         <group key={i} position={[x, 0, z]}>
+          <Contact x={0} z={0} size={2.6} opacity={0.5} />
           <mesh position-y={0.16} castShadow receiveShadow>
             <boxGeometry args={[1.15, 0.32, 1.15]} />
             <primitive object={mats.marbleWhite} attach="material" />
@@ -241,20 +253,19 @@ function Atrium({ mats, q }: { mats: ReturnType<typeof useMats>; q: Quality }) {
         </mesh>
       ))}
 
-      {/* central sculpture */}
+      {/* the glass pyramid: the room's centrepiece, lit from inside */}
       <group position={[0, 0, 0]}>
-        <mesh position-y={0.55} castShadow receiveShadow>
-          <boxGeometry args={[2.2, 1.1, 2.2]} />
+        <Contact x={0} z={0} size={5.2} opacity={0.45} />
+        <mesh position-y={0.3} castShadow receiveShadow>
+          <boxGeometry args={[3.2, 0.6, 3.2]} />
           <primitive object={mats.marbleLight} attach="material" />
         </mesh>
-        <mesh position-y={1.14}>
-          <boxGeometry args={[2.4, 0.09, 2.4]} />
+        <mesh position-y={0.63}>
+          <boxGeometry args={[3.34, 0.06, 3.34]} />
           <primitive object={mats.goldDark} attach="material" />
         </mesh>
-        <mesh position-y={2.1} castShadow rotation-x={0.3}>
-          <torusKnotGeometry args={[0.55, 0.16, 128, 20, 2, 3]} />
-          <primitive object={mats.bronze} attach="material" />
-        </mesh>
+        <GlassPyramid />
+        <pointLight position={[0, 2.0, 0]} intensity={7} distance={14} color="#fff0c8" />
       </group>
     </group>
   )
@@ -337,10 +348,63 @@ function Painting({
   )
 }
 
+/* ----------------------------------------------------------- glass pyramid */
+function GlassPyramid() {
+  const glass = useMemo(() => new THREE.MeshPhysicalMaterial({
+    color: '#d6eef1',
+    metalness: 0,
+    roughness: 0.08,
+    transmission: 0.82,
+    thickness: 0.6,
+    transparent: true,
+    opacity: 0.4,
+    ior: 1.45,
+    clearcoat: 1,
+    clearcoatRoughness: 0.05,
+    envMapIntensity: 1.6,
+    side: THREE.DoubleSide
+  }), [])
+  const rib = useMemo(() => new THREE.MeshStandardMaterial({
+    color: '#cfd8d6', metalness: 0.9, roughness: 0.25, envMapIntensity: 1.4
+  }), [])
+  const H = 3.6, R = 2.2
+  const corners: [number, number, number][] = [
+    [R, 0, R], [R, 0, -R], [-R, 0, -R], [-R, 0, R]
+  ]
+  return (
+    <group position={[0, 0.66, 0]}>
+      <mesh castShadow position-y={H / 4}>
+        <coneGeometry args={[R * 1.02, H, 4, 1, true]} />
+        <primitive object={glass} attach="material" />
+      </mesh>
+      {/* ribs from each corner to the apex */}
+      {corners.map((c, i) => {
+        const len = Math.hypot(c[0], H, c[2])
+        const mid: [number, number, number] = [c[0] / 2, H / 2, c[2] / 2]
+        const dir = new THREE.Vector3(-c[0], H, -c[2]).normalize()
+        const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir)
+        const e = new THREE.Euler().setFromQuaternion(q)
+        return (
+          <mesh key={i} position={mid} rotation={e}>
+            <cylinderGeometry args={[0.035, 0.035, len, 6]} />
+            <primitive object={rib} attach="material" />
+          </mesh>
+        )
+      })}
+      {/* soft glow inside, so it reads as lit glass rather than a hole */}
+      <mesh position-y={H * 0.32}>
+        <coneGeometry args={[R * 0.72, H * 0.62, 4]} />
+        <meshBasicMaterial color="#ffe9b8" transparent opacity={0.16} depthWrite={false} />
+      </mesh>
+    </group>
+  )
+}
+
 /* ----------------------------------------------------------------- props */
 function Bench({ b, mats }: { b: any; mats: ReturnType<typeof useMats> }) {
   return (
     <group position={[b.pos[0], 0, b.pos[1]]} rotation-y={b.rotY}>
+      <Contact x={0} z={0} size={3.2} opacity={0.55} />
       <mesh position-y={0.92} castShadow receiveShadow>
         <boxGeometry args={[1.9, 0.1, 1.05]} />
         <primitive object={mats.woodDark} attach="material" />
@@ -374,6 +438,7 @@ function Pedestal({ p, mats }: { p: any; mats: ReturnType<typeof useMats> }) {
   if (grand) return null
   return (
     <group position={[p.pos[0], 0, p.pos[1]]}>
+      <Contact x={0} z={0} size={2.6} opacity={0.6} />
       <mesh position-y={0.55} castShadow receiveShadow>
         <boxGeometry args={[w, 1.1, d]} />
         <primitive object={mats.marbleWhite} attach="material" />
@@ -477,7 +542,7 @@ function EscapeZone() {
         <circleGeometry args={[ESCAPE.r - 0.35, 40]} />
         <meshBasicMaterial color="#1c6f66" transparent opacity={0.12} depthWrite={false} />
       </mesh>
-      <sprite position={[0, 2.2, 0]} scale={[2.6, 0.7, 1]}>
+      <sprite position={[0, 1.1, 0]} scale={[1.7, 0.46, 1]}>
         <spriteMaterial map={useMemo(() => labelSprite('EXIT', '#6ef2d8'), [])} transparent depthTest={false} />
       </sprite>
     </group>
@@ -494,7 +559,7 @@ export function Museum({
   playerPos: React.MutableRefObject<{ x: number; z: number }>
 }) {
   const mats = useMats(q)
-  const base = useMemo(() => marbleTexture('#d8cdb8', '#6a6150', 5), [])
+  const base = useMemo(() => marbleTexture('#f5efe3', '#d6ccb8', 5), [])
   const stateOf = useMemo(() => {
     const m = new Map<string, { state: string; exposed: boolean }>()
     for (const p of paintings) m.set(p.id, p)
@@ -537,9 +602,11 @@ export function Museum({
       {camSpots.map((c, i) => <SecurityCam key={i} pos={c.pos} rotY={c.rot} mats={mats} />)}
 
       {signs.map((s, i) => (
-        <sprite key={i} position={s.pos} scale={[3.4, 0.85, 1]}>
-          <spriteMaterial map={signTexture(s.t, s.s)} transparent depthWrite={false} />
-        </sprite>
+        // a wall sign, not a billboard: it must stay flat against the wall
+        <mesh key={i} position={s.pos} rotation-y={s.rot}>
+          <planeGeometry args={[3.4, 0.85]} />
+          <meshBasicMaterial map={signTexture(s.t, s.s)} transparent depthWrite={false} />
+        </mesh>
       ))}
 
       {myTeam === 'thief' && <EscapeZone />}

@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 // @ts-ignore
-import { PAINTINGS, BENCHES, WALK_SPEED, RUN_SPEED, moveTo } from '../../shared/world.js'
+import { PAINTINGS, BENCHES, WALK_SPEED, RUN_SPEED, moveTo, segmentBlock, clearanceAt } from '../../shared/world.js'
 import { Museum } from './Museum'
 import { Character, type Motion } from './characters'
 import { envTexture } from './textures'
@@ -19,13 +19,13 @@ import type { PlayerView, Snapshot } from '../net/types'
 function Lights({ q }: { q: Quality }) {
   return (
     <>
-      <ambientLight intensity={0.13} color="#ffdfb4" />
-      <hemisphereLight args={['#ffe6bd', '#161009', 0.26]} />
+      <ambientLight intensity={0.36} color="#fff6e8" />
+      <hemisphereLight args={['#eaf4ff', '#d9cfba', 0.85]} />
       <directionalLight
         castShadow={q.shadows}
-        position={[10, 26, 14]}
-        intensity={1.5}
-        color="#fff0cf"
+        position={[12, 34, 10]}
+        intensity={1.95}
+        color="#fffaf0"
         shadow-mapSize-width={q.shadowMap}
         shadow-mapSize-height={q.shadowMap}
         shadow-camera-left={-32}
@@ -37,11 +37,11 @@ function Lights({ q }: { q: Quality }) {
         shadow-bias={-0.0008}
         shadow-normalBias={0.02}
       />
-      <spotLight position={[0, 10.4, 0]} angle={0.62} penumbra={0.95} intensity={6} distance={30} color="#ffe3b0" />
-      <pointLight position={[0, 4.6, -18]} intensity={16} distance={24} color="#ffcf9a" />
-      <pointLight position={[0, 4.6, 18]} intensity={16} distance={24} color="#ffcf9a" />
-      <pointLight position={[18, 4.6, 0]} intensity={16} distance={24} color="#ffd7a6" />
-      <pointLight position={[-18, 4.6, 0]} intensity={16} distance={24} color="#ffd7a6" />
+      <spotLight position={[0, 11.5, 0]} angle={0.75} penumbra={1} intensity={9} distance={34} color="#fff6e2" />
+      <pointLight position={[0, 4.6, -18]} intensity={12} distance={26} color="#fff1d8" />
+      <pointLight position={[0, 4.6, 18]} intensity={12} distance={26} color="#fff1d8" />
+      <pointLight position={[18, 4.6, 0]} intensity={12} distance={26} color="#fff1d8" />
+      <pointLight position={[-18, 4.6, 0]} intensity={12} distance={26} color="#fff1d8" />
       {q.paintingLights && (
         <>
           <spotLight position={[0, 6.4, -22]} angle={1.1} penumbra={1} intensity={9} distance={16} color="#ffe0ad" />
@@ -228,8 +228,23 @@ function Controller({
       dbg.frames++
       dbg.keys = [...input.keys]
 
-      const cp = input.pitch, cy = input.yaw, dd = input.dist
+      const cp = input.pitch, cy = input.yaw
       const px = playerPos.current.x, pz = playerPos.current.z
+      // pull the camera in front of anything between it and the player, so a
+      // wall can never end up filling half the screen
+      let dd = input.dist
+      const wantX = px + Math.sin(cy) * Math.cos(cp) * dd
+      const wantZ = pz + Math.cos(cy) * Math.cos(cp) * dd
+      const hit = segmentBlock(px, pz, wantX, wantZ, 0.35)
+      if (hit < 1) dd = Math.max(1.9, dd * hit - 0.15)
+      // walk the ray back until the camera itself has elbow room: stops a wall
+      // beside the camera filling half the screen in a doorway
+      for (let step = 0; step < 10; step++) {
+        const tx = px + Math.sin(cy) * Math.cos(cp) * dd
+        const tz = pz + Math.cos(cy) * Math.cos(cp) * dd
+        if (clearanceAt(tx, tz) > 0.9 || dd <= 1.9) break
+        dd -= 0.45
+      }
       let cx = px + Math.sin(cy) * Math.cos(cp) * dd
       let cz = pz + Math.cos(cy) * Math.cos(cp) * dd
       let cyy = 1.5 + Math.sin(cp) * dd
@@ -416,8 +431,8 @@ function Contents({ q, myTeam, paintings }: { q: Quality; myTeam: 'thief' | 'sec
 
   return (
     <>
-      <color attach="background" args={['#0b0908']} />
-      <fog attach="fog" args={['#0d0a07', 22, 78]} />
+      <color attach="background" args={['#f2ece0']} />
+      <fog attach="fog" args={['#efe8da', 40, 130]} />
       <Lights q={q} />
       <Env q={q} />
       <Museum q={q} paintings={paintings} myTeam={myTeam} playerPos={playerPos} />
@@ -444,7 +459,7 @@ export const Scene = memo(function Scene({ quality, myTeam, paintings }: { quali
       camera={{ fov: 58, near: 0.08, far: 180, position: [0, 4, 24] }}
       onCreated={({ gl }) => {
         gl.toneMapping = THREE.ACESFilmicToneMapping
-        gl.toneMappingExposure = 0.95
+        gl.toneMappingExposure = 1.02
         gl.shadowMap.type = THREE.PCFSoftShadowMap
       }}
     >

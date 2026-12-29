@@ -194,6 +194,54 @@ export function moveTo(x, z, dx, dz, r = PLAYER_RADIUS) {
   return resolveCollision(nx, nz, r)
 }
 
+/**
+ * How far along the segment (0..1) the first wall sits, so a camera can be
+ * pulled in front of anything blocking the view.
+ */
+export function segmentBlock(x1, z1, x2, z2, pad = 0.3) {
+  const dx = x2 - x1, dz = z2 - z1
+  let best = 1
+  for (let i = 0; i < COLLIDERS.length; i++) {
+    const b = COLLIDERS[i]
+    if (b.h !== undefined && b.h < 2.2) continue
+    const minX = b.minX - pad, maxX = b.maxX + pad
+    const minZ = b.minZ - pad, maxZ = b.maxZ + pad
+    let t0 = 0, t1 = 1
+    if (Math.abs(dx) < 1e-6) {
+      if (x1 < minX || x1 > maxX) continue
+    } else {
+      let ta = (minX - x1) / dx, tb = (maxX - x1) / dx
+      if (ta > tb) { const tmp = ta; ta = tb; tb = tmp }
+      t0 = Math.max(t0, ta); t1 = Math.min(t1, tb)
+      if (t0 > t1) continue
+    }
+    if (Math.abs(dz) < 1e-6) {
+      if (z1 < minZ || z1 > maxZ) continue
+    } else {
+      let ta = (minZ - z1) / dz, tb = (maxZ - z1) / dz
+      if (ta > tb) { const tmp = ta; ta = tb; tb = tmp }
+      t0 = Math.max(t0, ta); t1 = Math.min(t1, tb)
+      if (t0 > t1) continue
+    }
+    if (t0 >= 0 && t0 < best) best = t0
+  }
+  return best
+}
+
+/** Distance from a point to the nearest tall collider, for camera clearance. */
+export function clearanceAt(x, z) {
+  let best = 99
+  for (let i = 0; i < COLLIDERS.length; i++) {
+    const b = COLLIDERS[i]
+    if (b.h !== undefined && b.h < 2.2) continue
+    const cx = Math.max(b.minX, Math.min(x, b.maxX))
+    const cz = Math.max(b.minZ, Math.min(z, b.maxZ))
+    const d = Math.hypot(x - cx, z - cz)
+    if (d < best) best = d
+  }
+  return best
+}
+
 export function dist(ax, az, bx, bz) {
   return Math.hypot(ax - bx, az - bz)
 }

@@ -134,6 +134,21 @@ export function plasterTexture(base = '#d9cbb4', seed = 5) {
     ctx.fillStyle = r() > 0.5 ? `rgba(255,255,255,${a})` : `rgba(60,50,40,${a})`
     ctx.fillRect(r() * s, r() * s, 1 + r() * 2, 1 + r() * 2)
   }
+  // shallow panel joints: they catch the light and stop the wall reading as paper
+  for (let i = 0; i < 2; i++) {
+    const x = (s / 2) * i
+    ctx.fillStyle = 'rgba(70,58,44,0.22)'
+    ctx.fillRect(x, 0, 2, s)
+    ctx.fillStyle = 'rgba(255,250,238,0.20)'
+    ctx.fillRect(x + 2, 0, 1, s)
+  }
+  // a soft vertical wash so the tile is not perfectly even
+  const wg = ctx.createLinearGradient(0, 0, 0, s)
+  wg.addColorStop(0, 'rgba(255,246,228,0.10)')
+  wg.addColorStop(0.55, 'rgba(0,0,0,0)')
+  wg.addColorStop(1, 'rgba(40,30,20,0.10)')
+  ctx.fillStyle = wg
+  ctx.fillRect(0, 0, s, s)
   const t = finish(c, 1)
   cache.set(key, t)
   return t
@@ -411,6 +426,24 @@ export function envTexture() {
   const t = new THREE.CanvasTexture(c)
   t.mapping = THREE.EquirectangularReflectionMapping
   t.colorSpace = THREE.SRGBColorSpace
+  cache.set(key, t)
+  return t
+}
+
+/** Soft contact shadow used to ground props and people on the floor. */
+export function contactShadowTexture() {
+  const key = 'contact'
+  if (cache.has(key)) return cache.get(key)!
+  const s = 128
+  const c = canvas(s, s)
+  const ctx = c.getContext('2d')!
+  const g = ctx.createRadialGradient(s / 2, s / 2, 2, s / 2, s / 2, s / 2)
+  g.addColorStop(0, 'rgba(0,0,0,0.55)')
+  g.addColorStop(0.55, 'rgba(0,0,0,0.24)')
+  g.addColorStop(1, 'rgba(0,0,0,0)')
+  ctx.fillStyle = g
+  ctx.fillRect(0, 0, s, s)
+  const t = new THREE.CanvasTexture(c)
   cache.set(key, t)
   return t
 }
