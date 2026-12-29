@@ -1,0 +1,45 @@
+import puppeteer from 'puppeteer-core'
+const URL = process.argv[2] || 'https://sanchit301jaiswal.github.io/gallery-heist/'
+const sleep = ms => new Promise(r => setTimeout(r, ms))
+const launch = () => puppeteer.launch({ executablePath: '/usr/bin/google-chrome', headless: 'new',
+  args: ['--no-sandbox','--disable-dev-shm-usage','--enable-unsafe-swiftshader','--use-angle=swiftshader','--window-size=1280,800','--mute-audio'] })
+const step = async (label, fn) => { try { await fn() } catch (e) { console.log('STEP FAIL', label, e.message.slice(0, 90)) } }
+const errs = []
+const A = await launch(); const a = await A.newPage(); a.setDefaultTimeout(8000)
+a.on('pageerror', e => errs.push('A: ' + e.message.slice(0, 100)))
+await a.setViewport({ width: 1280, height: 800 })
+await a.goto(URL, { waitUntil: 'domcontentloaded', timeout: 60000 }); await sleep(2500)
+await step('A name', async () => { await a.click('input[placeholder="e.g. Sanchit"]', { clickCount: 3 }); await a.type('input[placeholder="e.g. Sanchit"]', 'Sanchit') })
+await step('A create', async () => { await a.click('.btn.primary.big') }); await sleep(4000)
+const code = await a.evaluate(() => document.querySelector('.roomcode')?.textContent?.trim() || '')
+console.log('room:', code)
+await step('A ready', async () => { await a.evaluate(() => { const x = [...document.querySelectorAll('.btn')].find(y => y.textContent.includes('I am ready')); x && x.click() }) })
+
+const B = await launch(); const b = await B.newPage(); b.setDefaultTimeout(8000)
+b.on('pageerror', e => errs.push('B: ' + e.message.slice(0, 100)))
+await b.setViewport({ width: 900, height: 700 })
+await b.goto(URL, { waitUntil: 'domcontentloaded', timeout: 60000 }); await sleep(2500)
+await step('B name', async () => { await b.click('input[placeholder="e.g. Sanchit"]', { clickCount: 3 }); await b.type('input[placeholder="e.g. Sanchit"]', 'Riya') })
+await step('B join', async () => {
+  await b.evaluate(() => { const t = document.querySelector('.or, .joinrow') ; const i = document.querySelector('input[placeholder="ABC123"]'); if (!i) { const link = [...document.querySelectorAll('button, a, span')].find(x => /code/i.test(x.textContent || '')); link && link.click() } })
+  await sleep(400)
+  await b.click('input[placeholder="ABC123"]'); await b.type('input[placeholder="ABC123"]', code)
+  await b.evaluate(() => { const x = [...document.querySelectorAll('.btn')].find(y => y.textContent.trim() === 'Join'); x && x.click() })
+})
+await sleep(5000)
+await step('B security', async () => { await b.evaluate(() => { const x = [...document.querySelectorAll('.btn')].find(y => y.textContent.trim() === 'Security'); x && x.click() }) })
+await sleep(500)
+await step('B ready', async () => { await b.evaluate(() => { const x = [...document.querySelectorAll('.btn')].find(y => y.textContent.includes('I am ready')); x && x.click() }) })
+await sleep(2500)
+const inLobby = await a.evaluate(() => document.body.innerText.match(/\d\/8 players/)?.[0] || '')
+console.log('lobby:', inLobby)
+await step('A start', async () => { await a.evaluate(() => { const x = [...document.querySelectorAll('.btn')].find(y => y.textContent.includes('Start the heist')); x && x.click() }) })
+await sleep(7000)
+const probe = p => p.evaluate(() => { const c = document.querySelector('canvas'); return { canvas: c ? { w: c.width, h: c.height } : null, hud: !!document.querySelector('.hud') } })
+console.log('host  :', JSON.stringify(await probe(a)))
+console.log('client:', JSON.stringify(await probe(b)))
+await step('shot A', async () => { await a.screenshot({ path: '/downloads/shots/pages-live.png', timeout: 30000 }) })
+console.log('shot done')
+
+console.log('errors:', errs.length ? JSON.stringify(errs.slice(0, 4)) : 'none')
+await A.close(); await B.close(); process.exit(0)
