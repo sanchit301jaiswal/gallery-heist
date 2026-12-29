@@ -81,7 +81,7 @@ function FloorPiece({ rect, base }: { rect: number[], base: THREE.Texture }) {
     t.needsUpdate = true
     t.wrapS = t.wrapT = THREE.RepeatWrapping
     t.repeat.set(w / 2.4, d / 2.4)
-    return new THREE.MeshStandardMaterial({ map: t, roughness: 0.18, metalness: 0.06, envMapIntensity: 1.05 })
+    return new THREE.MeshStandardMaterial({ map: t, roughness: 0.24, metalness: 0.05, envMapIntensity: 0.95 })
   }, [base, w, d])
   return (
     <mesh rotation-x={-Math.PI / 2} position={[(x1 + x2) / 2, 0, (z1 + z2) / 2]} receiveShadow>
@@ -265,7 +265,7 @@ function Atrium({ mats, q }: { mats: ReturnType<typeof useMats>; q: Quality }) {
           <primitive object={mats.goldDark} attach="material" />
         </mesh>
         <GlassPyramid />
-        <pointLight position={[0, 2.0, 0]} intensity={7} distance={14} color="#fff0c8" />
+        <pointLight position={[0, 2.0, 0]} intensity={4.5} distance={12} color="#fff0c8" />
       </group>
     </group>
   )
@@ -559,7 +559,7 @@ export function Museum({
   playerPos: React.MutableRefObject<{ x: number; z: number }>
 }) {
   const mats = useMats(q)
-  const base = useMemo(() => marbleTexture('#f5efe3', '#d6ccb8', 5), [])
+  const base = useMemo(() => marbleTexture('#ece4d4', '#bdb29a', 9), [])
   const stateOf = useMemo(() => {
     const m = new Map<string, { state: string; exposed: boolean }>()
     for (const p of paintings) m.set(p.id, p)

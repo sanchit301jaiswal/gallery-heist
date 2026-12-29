@@ -37,7 +37,7 @@ function Lights({ q }: { q: Quality }) {
         shadow-bias={-0.0008}
         shadow-normalBias={0.02}
       />
-      <spotLight position={[0, 11.5, 0]} angle={0.75} penumbra={1} intensity={9} distance={34} color="#fff6e2" />
+      <spotLight position={[0, 11.5, 0]} angle={0.95} penumbra={1} intensity={4.2} distance={34} color="#fff6e2" />
       <pointLight position={[0, 4.6, -18]} intensity={12} distance={26} color="#fff1d8" />
       <pointLight position={[0, 4.6, 18]} intensity={12} distance={26} color="#fff1d8" />
       <pointLight position={[18, 4.6, 0]} intensity={12} distance={26} color="#fff1d8" />
@@ -459,7 +459,7 @@ export const Scene = memo(function Scene({ quality, myTeam, paintings }: { quali
       camera={{ fov: 58, near: 0.08, far: 180, position: [0, 4, 24] }}
       onCreated={({ gl }) => {
         gl.toneMapping = THREE.ACESFilmicToneMapping
-        gl.toneMappingExposure = 1.02
+        gl.toneMappingExposure = 0.98
         gl.shadowMap.type = THREE.PCFSoftShadowMap
       }}
     >
