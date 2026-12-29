@@ -249,8 +249,13 @@ function Atrium({ mats, q }: { mats: ReturnType<typeof useMats>; q: Quality }) {
           <boxGeometry args={[3.34, 0.06, 3.34]} />
           <primitive object={mats.goldDark} attach="material" />
         </mesh>
-        <mesh position-y={2.15} castShadow rotation-x={0.3}>
-          <torusKnotGeometry args={[0.62, 0.18, 128, 20, 2, 3]} />
+        {/* the bronze knot stands on a stem: floating it read as a bug */}
+        <mesh position-y={0.98} castShadow receiveShadow>
+          <cylinderGeometry args={[0.16, 0.22, 0.66, 16]} />
+          <primitive object={mats.marbleLight} attach="material" />
+        </mesh>
+        <mesh position-y={1.62} castShadow rotation-x={0.3} rotation-z={0.4}>
+          <torusKnotGeometry args={[0.52, 0.15, 128, 20, 2, 3]} />
           <primitive object={mats.bronze} attach="material" />
         </mesh>
       </group>

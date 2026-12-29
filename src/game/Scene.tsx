@@ -236,21 +236,25 @@ function Controller({
       const wantX = px + Math.sin(cy) * Math.cos(cp) * dd
       const wantZ = pz + Math.cos(cy) * Math.cos(cp) * dd
       const hit = segmentBlock(px, pz, wantX, wantZ, 0.35)
-      if (hit < 1) dd = Math.max(1.9, dd * hit - 0.15)
-      // walk the ray back until the camera itself has elbow room: stops a wall
-      // beside the camera filling half the screen in a doorway
-      for (let step = 0; step < 10; step++) {
+      if (hit < 1) dd = Math.max(1.7, dd * hit - 0.15)
+      // walk the ray back until the camera itself has real elbow room: a wall
+      // 1.3 m to the side still fills half the frame at this field of view, so
+      // demand more than a doorway's half-width and pull in until we get it
+      for (let step = 0; step < 12; step++) {
         const tx = px + Math.sin(cy) * Math.cos(cp) * dd
         const tz = pz + Math.cos(cy) * Math.cos(cp) * dd
-        if (clearanceAt(tx, tz) > 0.9 || dd <= 1.9) break
-        dd -= 0.45
+        if (clearanceAt(tx, tz) > 1.7 || dd <= 1.7) break
+        dd -= 0.35
       }
       let cx = px + Math.sin(cy) * Math.cos(cp) * dd
       let cz = pz + Math.cos(cy) * Math.cos(cp) * dd
       let cyy = 1.5 + Math.sin(cp) * dd
       const res = moveTo(cx, cz, 0, 0, 0.4)
       cx = res.x; cz = res.z
-      cyy = Math.max(0.85, Math.min(6.5, cyy))
+      // when the camera is pulled in tight, lift it a little so it looks over
+      // the player's shoulder instead of into the wall behind them
+      const tight = Math.max(0, Math.min(1, (3.6 - dd) / 1.9))
+      cyy = Math.max(0.85, Math.min(6.5, cyy + tight * 0.55))
       camTarget.current.set(cx, cyy, cz)
       // damped follow: a little lag behind the player, never a snap
       const k = 1 - Math.exp(-dt * 9)
