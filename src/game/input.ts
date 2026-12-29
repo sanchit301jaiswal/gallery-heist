@@ -6,10 +6,11 @@ export const input = {
   locked: false,
   ePressed: false,   // edge triggered, consumed by the scene
   eHeld: false,
-  wheel: 0
+  wheel: 0,
+  torch: false      // held: the security torch
 }
 
-const MOVE_KEYS = new Set(['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift'])
+const MOVE_KEYS = new Set(['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift', 'f'])
 
 export function initInput(el: HTMLElement) {
   const kd = (e: KeyboardEvent) => {
@@ -17,6 +18,7 @@ export function initInput(el: HTMLElement) {
     if (MOVE_KEYS.has(k) || k === 'e' || k === ' ') {
       if (k === 'e' && !input.eHeld) input.ePressed = true
       if (k === 'e') input.eHeld = true
+      if (k === 'f') input.torch = true
       input.keys.add(k)
       if (k !== 'e') e.preventDefault()
     }
@@ -27,10 +29,11 @@ export function initInput(el: HTMLElement) {
     // ePressed is consumed by the interaction tick, not cleared here: a quick
     // tap can start and end between two ticks and must still register
     if (k === 'e') input.eHeld = false
+    if (k === 'f') input.torch = false
   }
   window.addEventListener('keydown', kd)
   window.addEventListener('keyup', ku)
-  const blur = () => input.keys.clear()
+  const blur = () => { input.keys.clear(); input.torch = false }
   window.addEventListener('blur', blur)
 
   let dragging = false
@@ -48,11 +51,14 @@ export function initInput(el: HTMLElement) {
     input.pitch = Math.max(-0.15, Math.min(0.9, input.pitch + (e.clientY - lastY) * 0.003))
     lastX = e.clientX; lastY = e.clientY
   }
+  const ctx = (e: Event) => e.preventDefault()
+  document.addEventListener('contextmenu', ctx)
   const md = (e: MouseEvent) => {
+    if (e.button === 2) { input.torch = true; e.preventDefault() }
     if (input.locked) return
     dragging = true; lastX = e.clientX; lastY = e.clientY
   }
-  const mu = () => { dragging = false }
+  const mu = (e: MouseEvent) => { dragging = false; if (e.button === 2) input.torch = false }
   document.addEventListener('mousedown', md)
   document.addEventListener('mouseup', mu)
   document.addEventListener('mousemove', mm)

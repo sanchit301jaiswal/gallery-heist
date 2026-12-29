@@ -1,7 +1,7 @@
 // Headless test of the game rules themselves, against the real Room class the
 // server uses. No browser, deterministic, fast.
 import { Room } from '../server/game.js'
-import { PAINTINGS, BENCHES, ESCAPE } from '../shared/world.js'
+import { PAINTINGS, BENCHES, ESCAPE, WALLS } from '../shared/world.js'
 
 let pass = 0, fail = 0
 const ok = (name, cond, detail = '') => {
@@ -175,5 +175,63 @@ const dropCrowd = before6 - t6.suspicion
 ok('suspicion fades faster in a crowd than alone', dropCrowd > dropAlone * 1.5,
   `alone ${dropAlone.toFixed(1)} vs crowd ${dropCrowd.toFixed(1)} (cover ${t6.cover})`)
 
-console.log(`\n${pass} passed, ${fail} failed (with cover tests)`)
+// --- the torch ------------------------------------------------------------
+const roomT = new Room('TORCH1')
+roomT.addPlayer('tt', 'T'); roomT.addPlayer('cc', 'C')
+roomT.setTeam('cc', 'security'); roomT.start('tt')
+const th = roomT.players.get('tt'), of = roomT.players.get('cc')
+roomT.npcs.forEach(n => { n.x = 900; n.z = 900 })   // keep the crowd out of this one
+at(th, 0, 4); at(of, 0, 9)
+roomT.input('cc', { x: 0, z: 0, torch: true, aimX: 0, aimZ: -1 })
+tick(roomT, 2)
+ok('a beam aimed at a thief marks them', th.lit === true)
+const litBase = th.suspicion
+tick(roomT, 20)
+const litGain1s = th.suspicion - litBase
+ok('being lit raises suspicion fast', litGain1s > 10, `${litGain1s.toFixed(1)} in 1s`)
+
+roomT.input('cc', { x: 0, z: 0, torch: true, aimX: 0, aimZ: 1 })
+tick(roomT, 2)
+ok('a beam aimed the other way does not mark them', th.lit === false)
+
+roomT.input('cc', { x: 0, z: 0, torch: true, aimX: 0, aimZ: -1 })
+at(th, 0, -14)
+tick(roomT, 2)
+ok('a thief beyond the beam range is not marked', th.lit === false)
+
+const thin = WALLS.find(w => (w.maxZ - w.minZ) < (w.maxX - w.minX) && w.h > 2)
+if (thin) {
+  const midX = (thin.minX + thin.maxX) / 2
+  at(of, midX, thin.minZ - 1.3)
+  at(th, midX, thin.maxZ + 1.3)
+  roomT.input('cc', { x: 0, z: 0, torch: true, aimX: 0, aimZ: 1 })
+  tick(roomT, 2)
+  ok('a wall stops the beam', th.lit === false, `wall z ${thin.minZ}..${thin.maxZ}`)
+}
+
+const beamRun = (run, crowd) => {
+  const rr = new Room('BR' + (run ? 1 : 0) + (crowd ? 'c' : 'o'))
+  rr.addPlayer('a', 'A'); rr.addPlayer('b', 'B')
+  rr.setTeam('b', 'security'); rr.start('a')
+  const th2 = rr.players.get('a'), of2 = rr.players.get('b')
+  at(th2, 0, 4); at(of2, 0, 9)
+  th2.suspicion = 0
+  if (crowd) rr.npcs.forEach((n, i) => { n.x = 0 + (i % 4) * 0.7; n.z = 4; n.route = [[n.x, n.z]]; n.i = 0 })
+  else rr.npcs.forEach(n => { n.x = 900; n.z = 900 })
+  for (let i = 0; i < 40; i++) {
+    rr.input('b', { x: 0, z: 0, torch: true, aimX: 0, aimZ: -1 })
+    rr.input('a', { x: 0, z: 0, run })
+    th2.x = 0; th2.z = 4
+    rr.tick(0.05)
+  }
+  return th2.suspicion
+}
+const walkLit = beamRun(false, false), runLit = beamRun(true, false)
+ok('running in the beam is worse than standing in it', runLit > walkLit + 8,
+  `walk ${walkLit.toFixed(0)} vs run ${runLit.toFixed(0)}`)
+const inOpen = beamRun(false, false), inCrowd = beamRun(false, true)
+ok('a crowd blunts the beam', inCrowd < inOpen - 4, `open ${inOpen.toFixed(0)} vs crowd ${inCrowd.toFixed(0)}`)
+
+
+console.log(`\n${pass} passed, ${fail} failed (with cover and torch tests)`)
 process.exit(fail ? 1 : 0)

@@ -29,7 +29,7 @@ export class SocketTransport implements Transport {
   setReady(ready: boolean) { this.socket.emit('ready', { ready }) }
   startMatch() { this.socket.emit('start') }
   rematch() { this.socket.emit('rematch') }
-  sendInput(x: number, z: number, yaw: number, run: boolean) { this.socket.emit('input', { x, z, yaw, run }) }
+  sendInput(x: number, z: number, yaw: number, run: boolean, torch = false, aimX = 0, aimZ = 1) { this.socket.emit('input', { x, z, yaw, run, torch, aimX, aimZ }) }
   sendAction(kind: string, payload: Record<string, unknown> = {}) { this.socket.emit('act', { kind, ...payload }) }
   close() { this.socket.close() }
 }

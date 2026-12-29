@@ -1,6 +1,6 @@
 import {
   PAINTINGS, TOTAL_VALUE, BENCHES, SPAWNS, ESCAPE, PLAYER_RADIUS,
-  WALK_SPEED, RUN_SPEED, moveTo, dist, GALLERY_OF
+  WALK_SPEED, RUN_SPEED, moveTo, dist, segmentBlock, GALLERY_OF
 } from '../shared/world.js'
 
 const COLORS = [
@@ -10,6 +10,10 @@ const COLORS = [
 const NPC_COLORS = ['#8a7f6d', '#6d7a8a', '#8a6d78', '#7a8a6d', '#6f6a8a', '#8a826d']
 
 const SUSPICIOUS = 25
+// An officer's torch. A beam that falls on a thief marks them and drags the
+// eye to them fast; walls stop it, and a crowd blunts it, so the thief always
+// has something to do about it.
+const TORCH = { range: 9.5, cos: Math.cos(0.40) }
 const DETAIN_TIME = 9
 
 let npcSeq = 0
@@ -84,6 +88,7 @@ export class Room {
       x: s[0], z: s[1], yaw: team === 'thief' ? Math.PI : 0,
       ix: 0, iz: 0, run: false, moving: false,
       suspicion: 0, cover: 0, lastAction: 0, photos: [], forgeries: {},
+      torch: false, lit: false, litBy: null, aimX: 0, aimZ: 1,
       carrying: null, detained: 0,
       stats: { banked: 0, value: 0, arrests: 0, found: 0, restored: 0, photos: 0, forgeriesMade: 0 }
     }
@@ -157,6 +162,7 @@ export class Room {
     for (const [pid] of this.paintings) this.paintings.set(pid, { id: pid, state: 'original', exposed: false, fakeQuality: 0 })
     for (const p of this.players.values()) {
       p.suspicion = 0; p.cover = 0; p.photos = []; p.forgeries = {}; p.carrying = null; p.detained = 0
+      p.torch = false; p.lit = false; p.litBy = null
       p.stats = { banked: 0, value: 0, arrests: 0, found: 0, restored: 0, photos: 0, forgeriesMade: 0 }
       const spawns = SPAWNS[p.team] || SPAWNS.thief
       const s = spawns[Math.floor(Math.random() * spawns.length)]
@@ -186,7 +192,13 @@ export class Room {
     if (m > 1) { ix /= m; iz /= m }
     p.ix = ix; p.iz = iz
     p.run = !!msg.run
+    p.torch = !!msg.torch
     if (typeof msg.yaw === 'number' && isFinite(msg.yaw)) p.yaw = msg.yaw
+    if (typeof msg.aimX === 'number' && typeof msg.aimZ === 'number' &&
+        isFinite(msg.aimX) && isFinite(msg.aimZ) && Math.hypot(msg.aimX, msg.aimZ) > 0.2) {
+      const n = Math.hypot(msg.aimX, msg.aimZ)
+      p.aimX = msg.aimX / n; p.aimZ = msg.aimZ / n
+    }
   }
 
   // --- actions -------------------------------------------------------------
@@ -377,6 +389,27 @@ export class Room {
       }
     }
 
+    // --- torches ---------------------------------------------------------
+    // Security sweeps the room with a beam. Anyone it lands on is lit: their
+    // suspicion climbs hard, and running while lit is close to a confession.
+    for (const p of this.players.values()) { p.lit = false; p.litBy = null }
+    for (const o of this.players.values()) {
+      if (o.team !== 'security' || !o.torch || o.detained > 0) continue
+      for (const t of this.players.values()) {
+        if (t.team !== 'thief' || t.detained > 0) continue
+        const dx = t.x - o.x, dz = t.z - o.z
+        const d = Math.hypot(dx, dz)
+        if (d > TORCH.range || d < 0.05) continue
+        const facing = (dx * o.aimX + dz * o.aimZ) / d
+        if (facing < TORCH.cos) continue
+        if (segmentBlock(o.x, o.z, t.x, t.z, 0) < 1) continue   // a wall stops the beam
+        t.lit = true; t.litBy = o.id
+        const crowd = 1 - Math.min(0.55, (t.cover || 0) * 0.18)
+        t.suspicion = Math.min(100, t.suspicion + (t.run ? 30 : 15) * crowd * dt)
+        t.lastAction = Date.now()
+      }
+    }
+
     for (const n of this.npcs) this.tickNpc(n, dt)
 
     if (!this.winner) {
@@ -408,6 +441,21 @@ export class Room {
     n.x += (dx / d) * step
     n.z += (dz / d) * step
     n.yaw = Math.atan2(dx, dz)
+
+    // keep a little air between visitors: two of them standing in the same
+    // spot reads as a bug, and the crowd is cover, so it has to look like one
+    for (const o of this.npcs) {
+      if (o === n) continue
+      const ox = n.x - o.x, oz = n.z - o.z
+      const od = Math.hypot(ox, oz)
+      if (od > 0.0001 && od < 1.05) {
+        const push = (1.05 - od) * 0.5
+        n.x += (ox / od) * push
+        n.z += (oz / od) * push
+      }
+    }
+    const fixed = moveTo(n.x, n.z, 0, 0, 0.36)
+    n.x = fixed.x; n.z = fixed.z
   }
 
   end(winner) {
@@ -432,6 +480,7 @@ export class Room {
         x: Math.round(p.x * 100) / 100, z: Math.round(p.z * 100) / 100,
         yaw: Math.round(p.yaw * 100) / 100, moving: p.moving, run: p.run,
         ready: p.ready, suspicion: Math.round(p.suspicion), cover: p.cover || 0,
+        torch: !!p.torch, lit: !!p.lit, litBy: p.litBy || null,
         carrying: p.carrying, detained: Math.round(p.detained * 10) / 10,
         photos: p.photos.length, forgeries: Object.keys(p.forgeries).length,
         stats: p.stats

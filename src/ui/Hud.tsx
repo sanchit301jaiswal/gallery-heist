@@ -80,7 +80,10 @@ export function Hud() {
             <div key={p.id} className={'rrow ' + p.team + (p.id === live.myId ? ' me' : '')}>
               <span className="dot" style={{ background: p.color }} />
               <span className="rn">{p.name}</span>
-              <span className="rs">{p.team === 'thief' ? `${p.stats.value}` : `${p.stats.arrests}⚑`}</span>
+              <span className="rs">
+                {me.team === 'security' && p.team === 'thief' && p.lit ? <i className="lit">●</i> : null}
+                {p.team === 'thief' ? `${p.stats.value}` : `${p.stats.arrests}⚑`}
+              </span>
             </div>
           ))}
         </div>
@@ -106,6 +109,10 @@ export function Hud() {
         </div>
       )}
 
+      {me.team === 'thief' && me.lit && (
+        <div className="spotted"><b>SPOTTED</b><span>get out of the light</span></div>
+      )}
+
       <div className="reticle" data-on={t ? '1' : '0'} />
 
       <div className="fx-flash" style={{ opacity: Math.min(0.6, fx.flash * 0.6) }} />
@@ -125,7 +132,7 @@ export function Hud() {
 
       <div className="hud-foot">
         <span>{snap.code}</span>
-        <span className="dim">WASD move · Shift sprint · E interact · Esc frees the mouse</span>
+        <span className="dim">WASD move · Shift sprint · E interact · F torch · Esc frees the mouse</span>
         <button className="link tiny" onClick={() => net.leaveRoom()}>leave</button>
       </div>
     </div>

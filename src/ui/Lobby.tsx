@@ -98,6 +98,7 @@ export function Lobby() {
           <span><b>Mouse</b> look. Click once to capture the pointer</span>
           <span><b>Shift</b> sprint</span>
           <span><b>E</b> interact / hold to act</span>
+          <span><b>F</b> torch, security only</span>
           <span><b>Wheel</b> zoom the camera</span>
           <span><b>Esc</b> release the pointer</span>
         </div>

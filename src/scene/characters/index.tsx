@@ -130,6 +130,7 @@ interface Rig {
   hasBadge: boolean
   hasBelt: boolean
   hasMask: boolean
+  hasCuff: boolean
 }
 
 function buildRig(spec: ActorSpec): Rig {
@@ -145,14 +146,15 @@ function buildRig(spec: ActorSpec): Rig {
   const belly = role === 'visitor' ? rng() * 0.9 : rng() * 0.2
   const b = build
 
-  const hipY = 0.452 * H
-  const thigh = 0.202 * H
-  const shin = 0.20 * H
-  const crotchY = 0.438 * H
-  const waistY = 0.498 * H
-  const headR = (0.119 + rng() * 0.006) * H
-  const headY = 0.872 * H
-  const shoulderY = headY - headR - 0.044 * H
+  // Proportions measured off the reference image, as fractions of total height.
+  const hipY = 0.405 * H
+  const thigh = 0.178 * H
+  const shin = 0.162 * H
+  const crotchY = 0.388 * H
+  const waistY = 0.419 * H
+  const headR = (0.1135 + rng() * 0.004) * H
+  const headY = 0.876 * H
+  const shoulderY = 0.709 * H
   const neckLen = headY - shoulderY - headR * 0.72
   const torsoLen = shoulderY - waistY
   const chestY = waistY + torsoLen * 0.55
@@ -211,22 +213,22 @@ function buildRig(spec: ActorSpec): Rig {
     waistY,
     chestY,
     chestLocalY,
-    hipR: 0.098 * H * b + belly * 0.008 * H,
-    waistR: 0.092 * H * b + belly * 0.012 * H,
-    chestR: 0.112 * H * b,
-    shoulderR: 0.104 * H * b,
-    shoulderX: 0.110 * H * b,
-    hipX: 0.050 * H * b,
-    upperArm: 0.150 * H,
-    foreArm: 0.138 * H,
-    handLen: 0.058 * H,
-    armR: 0.039 * H * b,
+    hipR: 0.100 * H * b + belly * 0.008 * H,
+    waistR: 0.094 * H * b + belly * 0.010 * H,
+    chestR: 0.108 * H * b,
+    shoulderR: 0.105 * H * b,
+    shoulderX: 0.112 * H * b,
+    hipX: 0.062 * H * b,
+    upperArm: 0.145 * H,
+    foreArm: 0.125 * H,
+    handLen: 0.060 * H,
+    armR: 0.034 * H * b,
     thigh,
     shin,
-    legR: 0.062 * H * b,
-    shoeH: 0.052 * H,
-    shoeW: 0.070 * H * b,
-    shoeL: 0.155 * H,
+    legR: 0.054 * H * b,
+    shoeH: 0.080 * H,
+    shoeW: 0.062 * H * b,
+    shoeL: 0.130 * H,
     neckLen,
     belly,
     skin,
@@ -237,12 +239,13 @@ function buildRig(spec: ActorSpec): Rig {
     pants,
     shoes,
     accent: accentC,
-    gloves: role === 'thief' ? '#17171a' : shade(skin, -0.17),
+    gloves: role === 'thief' ? '#17171a' : shade(skin, -0.3),
     hasCap,
     hasHood,
     hasBadge,
     hasBelt,
     hasMask,
+    hasCuff: true,
   }
 }
 /* ------------------------------------------------------------------ */
@@ -345,8 +348,8 @@ function idlePose(c: Ctx, out: Pose) {
   out.armRZ = -0.045 - 0.015 * Math.sin(c.t * 0.9 + 1.1)
   out.armLX = 0.02 * Math.sin(c.t * 0.7)
   out.armRX = -0.02 * Math.sin(c.t * 0.7 + 0.7)
-  out.elbowL = -0.16 - 0.04 * Math.sin(c.t * 0.6)
-  out.elbowR = -0.16 - 0.04 * Math.sin(c.t * 0.6 + 1.4)
+  out.elbowL = -0.3 - 0.04 * Math.sin(c.t * 0.6)
+  out.elbowR = -0.3 - 0.04 * Math.sin(c.t * 0.6 + 1.4)
   out.thighLZ = 0.02
   out.thighRZ = -0.02
   out.kneeL = 0.07 - 0.03 * shift
@@ -423,8 +426,8 @@ function runPose(c: Ctx, out: Pose) {
 
   out.armLX = armA * Math.sin(p) - 0.15
   out.armRX = armA * Math.sin(p + PI) - 0.15
-  out.armLZ = 0.06
-  out.armRZ = -0.06
+  out.armLZ = 0.24
+  out.armRZ = -0.24
   out.elbowL = -1.25 - 0.35 * Math.max(0, Math.sin(p))
   out.elbowR = -1.25 - 0.35 * Math.max(0, Math.sin(p + PI))
   out.wristL = -0.1
@@ -449,18 +452,19 @@ function carryArms(out: Pose) {
 
 /* Arrest: hands clasped behind the head, elbows out and high. */
 function arrestArms(out: Pose) {
-  out.armLX = 0.28
-  out.armRX = 0.28
-  out.armLZ = 1.5
-  out.armRZ = -1.5
-  out.armLY = -0.35
-  out.armRY = 0.35
-  out.elbowL = 2.0
-  out.elbowR = 2.0
-  out.wristL = 0.2
-  out.wristR = 0.2
-  out.spineRX += 0.05
-  out.headRX += 0.02
+  out.armLX = 0.62
+  out.armRX = 0.62
+  out.armLZ = 0.2
+  out.armRZ = -0.2
+  out.armLY = -0.22
+  out.armRY = 0.22
+  out.elbowL = 1.18
+  out.elbowR = 1.18
+  out.wristL = 0.18
+  out.wristR = 0.18
+  out.spineRX += 0.08
+  out.chestRX += 0.05
+  out.headRX += 0.13
 }
 
 /* ------------------------------------------------------------------ */
@@ -505,6 +509,7 @@ function useMaterials(rig: Rig) {
       hair: mk(rig.hair, 0.92),
       shirt: mk(rig.shirt, 0.9),
       sleeve: mk(rig.sleeveLong ? rig.shirt : rig.skin, 0.88),
+      sleeveTop: mk(shade(rig.shirt, -0.1), 0.9),
       pants: mk(rig.pants, 0.93),
       shoes: mk(rig.shoes, 0.55),
       accent: mk(rig.accent, 0.5),
@@ -513,7 +518,7 @@ function useMaterials(rig: Rig) {
       belt: mk(shade(rig.pants, -0.25), 0.5),
       eye: mk('#17120f', 0.3),
       white: mk('#efece4', 0.8),
-      brow: mk(rig.hair, 0.95),
+      brow: mk(shade(rig.hair, -0.22), 0.95),
       metal: mk('#cdb86e', 0.3, 0.9),
       hood: mk(shade(rig.shirt, -0.1), 0.95),
       mask: mk(shade(rig.pants, -0.2), 0.9),
@@ -533,48 +538,56 @@ function useMaterials(rig: Rig) {
 /* head, hair, headgear                                                */
 /* ------------------------------------------------------------------ */
 
-function Hair({ rig, mats }: { rig: Rig; mats: ReturnType<typeof useMaterials> }) {
+function Hair({ rig, mats, hairPts }: { rig: Rig; mats: ReturnType<typeof useMaterials>; hairPts: THREE.Vector2[] }) {
   const r = rig.headR
   const style = rig.hairStyle
   if (style === 'bald') return null
-  const theta = style === 'buzz' ? PI * 0.46 : PI * 0.5
-  const s = style === 'buzz' ? 1.09 : 1.13
   return (
     <group>
-      <mesh material={mats.hair} castShadow position={[0, r * 0.03, -r * 0.05]} scale={[s * 0.97, s, s * 0.99]}>
-        <sphereGeometry args={[r, 18, 12, 0, PI * 2, 0, theta]} />
+      {/* shell: takes the skull's own lofted shape, so no lid */}
+      <mesh material={mats.hair} castShadow>
+        <latheGeometry args={[hairPts, 28]} />
       </mesh>
+      {/* back of the head: hair carries down to the nape */}
+      <mesh material={mats.hair} castShadow position={[0, -r * 0.12, -r * 0.42]} scale={[1.0, 0.92, 0.72]}>
+        <sphereGeometry args={[r * 0.72, 18, 14]} />
+      </mesh>
+      {/* sideburns */}
+      {[-1, 1].map((side) => (
+        <mesh key={side} material={mats.hair} castShadow position={[side * r * 0.9, -r * 0.06, r * 0.2]} scale={[0.22, 0.62, 0.36]}>
+          <sphereGeometry args={[r * 0.42, 10, 8]} />
+        </mesh>
+      ))}
       {style === 'bun' && (
-        <mesh material={mats.hair} castShadow position={[0, r * 0.72, -r * 0.68]}>
+        <mesh material={mats.hair} castShadow position={[0, r * 0.86, -r * 0.62]}>
           <sphereGeometry args={[r * 0.4, 12, 10]} />
         </mesh>
       )}
       {style === 'ponytail' && (
-        <mesh material={mats.hair} castShadow position={[0, -r * 0.1, -r * 0.95]} scale={[0.5, 1.35, 0.5]}>
+        <mesh material={mats.hair} castShadow position={[0, -r * 0.05, -r * 1.0]} scale={[0.5, 1.35, 0.5]}>
           <sphereGeometry args={[r * 0.46, 12, 10]} />
         </mesh>
       )}
       {style === 'long' && (
         <>
-          <mesh material={mats.hair} castShadow position={[0, -r * 0.3, -r * 0.6]} scale={[0.98, 1.2, 0.6]}>
-            <sphereGeometry args={[r * 0.94, 14, 12]} />
+          <mesh material={mats.hair} castShadow position={[0, -r * 0.3, -r * 0.62]} scale={[1.0, 1.2, 0.6]}>
+            <sphereGeometry args={[r * 0.98, 14, 12]} />
           </mesh>
-          <mesh material={mats.hair} castShadow position={[-r * 0.84, -r * 0.3, -r * 0.05]} scale={[0.42, 1.2, 0.8]}>
-            <sphereGeometry args={[r * 0.6, 10, 10]} />
-          </mesh>
-          <mesh material={mats.hair} castShadow position={[r * 0.84, -r * 0.3, -r * 0.05]} scale={[0.42, 1.2, 0.8]}>
-            <sphereGeometry args={[r * 0.6, 10, 10]} />
-          </mesh>
+          {[-1, 1].map((side) => (
+            <mesh key={side} material={mats.hair} castShadow position={[side * r * 0.88, -r * 0.3, -r * 0.05]} scale={[0.42, 1.2, 0.8]}>
+              <sphereGeometry args={[r * 0.6, 10, 10]} />
+            </mesh>
+          ))}
         </>
       )}
       {style === 'curly' && (
         <>
           {[
-            [0, 0.92, -0.12], [0.5, 0.78, 0.2], [-0.5, 0.78, 0.2],
-            [0.62, 0.42, -0.42], [-0.62, 0.42, -0.42], [0, 0.6, 0.55], [0, 0.5, -0.78],
+            [0, 0.95, -0.12], [0.52, 0.8, 0.16], [-0.52, 0.8, 0.16],
+            [0.66, 0.44, -0.42], [-0.66, 0.44, -0.42], [0, 0.62, 0.52], [0, 0.5, -0.8],
           ].map((p, i) => (
             <mesh key={i} material={mats.hair} castShadow position={[p[0] * r, p[1] * r, p[2] * r]}>
-              <sphereGeometry args={[r * 0.33, 10, 8]} />
+              <sphereGeometry args={[r * 0.34, 10, 8]} />
             </mesh>
           ))}
         </>
@@ -654,15 +667,41 @@ function Body({ rig, mats, setJoint }: { rig: Rig; mats: ReturnType<typeof useMa
     const w = rig.waistR
     const s = rig.shoulderR
     const p: [number, number][] = [
-      [0.0, w * 0.99],
-      [0.18, w * 1.05],
-      [0.42, c * 0.97],
-      [0.62, c],
-      [0.82, c * 0.96],
-      [0.94, s * 1.08],
-      [1.0, s * 0.94],
+      // hem: the sweater flares out at the bottom instead of running straight
+      [0.0, w * 1.15],
+      [0.035, w * 1.12],
+      [0.15, w * 1.02],
+      [0.35, c * 0.95],
+      [0.6, c],
+      [0.85, c * 0.96],
+      [1.0, s * 0.97],
     ]
     return p.map(([t, rad]) => new THREE.Vector2(rad, torsoLen * t))
+  }, [rig])
+
+  /* Head as one lofted form: squared cranium with a flat top, narrower jaw
+     underneath. Lathe profile runs chin (y -0.98R) to crown (+1.0R). */
+  const headPts = React.useMemo(() => {
+    const R = rig.headR
+    const p: [number, number][] = [
+      [0.0, -1.04], [0.24, -1.0], [0.46, -0.90], [0.62, -0.74],
+      [0.74, -0.52], [0.82, -0.26], [0.865, 0.0], [0.875, 0.30],
+      [0.865, 0.56], [0.83, 0.74], [0.74, 0.89], [0.57, 1.0],
+      [0.30, 1.045], [0.0, 1.06],
+    ]
+    return p.map(([r, y]) => new THREE.Vector2(r * R, y * R))
+  }, [rig])
+
+  /* Hair follows the same lofted cranium, grown out a little, so it takes the
+     head's shape instead of capping it. */
+  const hairPts = React.useMemo(() => {
+    const R = rig.headR
+    const grow = rig.hairStyle === 'buzz' ? 1.015 : rig.hairStyle === 'curly' ? 1.06 : 1.03
+    const p: [number, number][] = [
+      [0.72, 0.60], [0.845, 0.66], [0.87, 0.80], [0.78, 0.93],
+      [0.59, 1.02], [0.32, 1.065], [0.0, 1.08],
+    ]
+    return p.map(([r, y]) => new THREE.Vector2(r * R * grow, y * R))
   }, [rig])
 
   return (
@@ -678,8 +717,8 @@ function Body({ rig, mats, setJoint }: { rig: Rig; mats: ReturnType<typeof useMa
           <latheGeometry args={[torsoPts, 22]} />
         </mesh>
         {/* shirt hem */}
-        <mesh material={mats.shirt} castShadow position={[0, 0.006 * H, 0]} scale={[1, 1, 0.76]}>
-          <cylinderGeometry args={[rig.waistR * 1.05, rig.waistR * 1.07, 0.018 * H, 22]} />
+        <mesh material={mats.shirt} castShadow position={[0, 0.004 * H, 0]} scale={[1, 1, 0.76]}>
+          <cylinderGeometry args={[rig.waistR * 1.14, rig.waistR * 1.16, 0.02 * H, 22]} />
         </mesh>
         {rig.hasBelt && (
           <mesh material={mats.belt} castShadow position={[0, -0.008 * H, 0]} scale={[1, 1, 0.86]}>
@@ -693,13 +732,13 @@ function Body({ rig, mats, setJoint }: { rig: Rig; mats: ReturnType<typeof useMa
         )}
 
         <group ref={setJoint('chest')} position={[0, chestLocalY, 0]}>
-          {/* shoulder slope */}
-          <mesh material={mats.shirt} castShadow receiveShadow position={[0, shoulderLocalY - 0.042 * H, 0]} scale={[1.0, 0.44, 0.64]}>
-            <sphereGeometry args={[rig.shoulderX + rig.armR * 0.86, 20, 14]} />
+          {/* shoulder slope: domed so the chest rolls down into the arm */}
+          <mesh material={mats.shirt} castShadow receiveShadow position={[0, shoulderLocalY - 0.062 * H, 0]} scale={[1.0, 0.44, 0.62]}>
+            <sphereGeometry args={[rig.chestR * 1.02, 20, 16]} />
           </mesh>
-          {/* collar */}
-          <mesh material={mats.shirt} castShadow position={[0, shoulderLocalY + 0.002 * H, 0]} scale={[1, 1, 0.82]}>
-            <cylinderGeometry args={[0.038 * H, 0.052 * H, 0.024 * H, 16, 1]} />
+          {/* collar band */}
+          <mesh material={mats.dark} castShadow position={[0, shoulderLocalY - 0.004 * H, 0]} scale={[1, 1, 0.86]}>
+            <cylinderGeometry args={[0.05 * H, 0.062 * H, 0.032 * H, 18, 1]} />
           </mesh>
 
           {rig.hasBadge && (
@@ -718,47 +757,53 @@ function Body({ rig, mats, setJoint }: { rig: Rig; mats: ReturnType<typeof useMa
 
           {/* neck + head */}
           <group ref={setJoint('neck')} position={[0, neckBaseLocalY, 0]}>
-            <Limb len={rig.neckLen + 0.02 * H} rTop={0.042 * H} rBottom={0.052 * H} mat={mats.skin} />
+            <Limb len={rig.neckLen + 0.03 * H} rTop={0.04 * H} rBottom={0.05 * H} mat={mats.skin} />
             <group ref={setJoint('head')} position={[0, rig.neckLen, 0]} scale={[1, 1, 0.94]}>
-              <mesh material={mats.skin} castShadow receiveShadow scale={[1.02, 1.03, 0.96]}>
-                <sphereGeometry args={[rig.headR, 20, 16]} />
+              <mesh material={mats.skin} castShadow receiveShadow scale={[1.02, 1.03, 0.98]}>
+                <latheGeometry args={[headPts, 26]} />
               </mesh>
-              {/* jaw */}
-              <mesh material={mats.skin} castShadow position={[0, -rig.headR * 0.5, rig.headR * 0.16]} scale={[0.86, 0.5, 0.9]}>
-                <sphereGeometry args={[rig.headR * 0.82, 16, 12]} />
+              {/* chin */}
+              <mesh material={mats.skin} castShadow position={[0, -rig.headR * 0.6, rig.headR * 0.3]} scale={[0.52, 0.42, 0.52]}>
+                <sphereGeometry args={[rig.headR * 0.42, 14, 12]} />
               </mesh>
-              {/* nose */}
-              <mesh material={mats.skin} castShadow position={[0, -rig.headR * 0.12, rig.headR * 0.9]} scale={[0.5, 0.66, 0.72]}>
-                <sphereGeometry args={[rig.headR * 0.2, 12, 10]} />
+              {/* nose with a real side silhouette */}
+              <mesh material={mats.skin} castShadow position={[0, -rig.headR * 0.12, rig.headR * 0.86]} scale={[0.44, 0.54, 0.86]}>
+                <sphereGeometry args={[rig.headR * 0.24, 14, 12]} />
               </mesh>
-              {/* eyes: white ball + pupil */}
+              {/* eyes: dark rim, white, iris, highlight */}
               {[-1, 1].map((side) => (
-                <group key={side} position={[side * rig.headR * 0.4, rig.headR * 0.13, rig.headR * 0.74]}>
-                  <mesh material={mats.white} scale={[1, 1.12, 0.7]}>
-                    <sphereGeometry args={[rig.headR * 0.215, 16, 12]} />
+                <group key={side} position={[side * rig.headR * 0.4, rig.headR * 0.13, rig.headR * 0.72]}>
+                  <mesh material={mats.eye} scale={[1, 1.12, 0.3]}>
+                    <sphereGeometry args={[rig.headR * 0.225, 16, 12]} />
                   </mesh>
-                  <mesh material={mats.eye} position={[side * rig.headR * 0.02, 0, rig.headR * 0.14]} scale={[1, 1, 0.7]}>
-                    <sphereGeometry args={[rig.headR * 0.125, 12, 10]} />
+                  <mesh material={mats.white} scale={[1, 1.06, 0.64]}>
+                    <sphereGeometry args={[rig.headR * 0.2, 16, 12]} />
+                  </mesh>
+                  <mesh material={mats.eye} position={[side * rig.headR * 0.015, 0, rig.headR * 0.095]} scale={[1, 1, 0.45]}>
+                    <sphereGeometry args={[rig.headR * 0.1, 14, 12]} />
+                  </mesh>
+                  <mesh material={mats.white} position={[side * rig.headR * 0.05, rig.headR * 0.05, rig.headR * 0.185]}>
+                    <sphereGeometry args={[rig.headR * 0.035, 8, 8]} />
                   </mesh>
                 </group>
               ))}
-              {/* heavy brows */}
+              {/* thick angled brows */}
               {[-1, 1].map((side) => (
-                <mesh key={side} material={mats.brow} castShadow position={[side * rig.headR * 0.4, rig.headR * 0.37, rig.headR * 0.8]} rotation={[0, 0, side * 0.18]}>
-                  <boxGeometry args={[rig.headR * 0.3, rig.headR * 0.065, rig.headR * 0.08]} />
+                <mesh key={side} material={mats.brow} castShadow position={[side * rig.headR * 0.4, rig.headR * 0.37, rig.headR * 0.79]} rotation={[0, 0, side * 0.2]}>
+                  <boxGeometry args={[rig.headR * 0.36, rig.headR * 0.105, rig.headR * 0.1]} />
                 </mesh>
               ))}
-              {/* mouth */}
-              <mesh material={mats.brow} position={[0, -rig.headR * 0.32, rig.headR * 0.86]} scale={[1, 1, 0.5]}>
-                <boxGeometry args={[rig.headR * 0.34, rig.headR * 0.05, rig.headR * 0.12]} />
+              {/* mouth: slight downturn */}
+              <mesh material={mats.brow} position={[0, -rig.headR * 0.38, rig.headR * 0.86]}>
+                <boxGeometry args={[rig.headR * 0.32, rig.headR * 0.05, rig.headR * 0.08]} />
               </mesh>
               {/* ears */}
               {[-1, 1].map((side) => (
-                <mesh key={side} material={mats.skin} castShadow position={[side * rig.headR * 0.97, -rig.headR * 0.04, 0]} rotation={[0, 0, Math.PI / 2]}>
-                  <cylinderGeometry args={[rig.headR * 0.2, rig.headR * 0.2, rig.headR * 0.1, 12]} />
+                <mesh key={side} material={mats.skin} castShadow position={[side * rig.headR * 0.86, -rig.headR * 0.06, 0]} rotation={[0, 0, Math.PI / 2]}>
+                  <cylinderGeometry args={[rig.headR * 0.16, rig.headR * 0.16, rig.headR * 0.09, 12]} />
                 </mesh>
               ))}
-              <Hair rig={rig} mats={mats} />
+              <Hair rig={rig} mats={mats} hairPts={hairPts} />
               <Headgear rig={rig} mats={mats} />
             </group>
           </group>
@@ -768,12 +813,20 @@ function Body({ rig, mats, setJoint }: { rig: Rig; mats: ReturnType<typeof useMa
             const L = side < 0
             return (
               <group key={side} ref={setJoint(L ? 'armL' : 'armR')} position={[side * rig.shoulderX, shoulderLocalY - 0.012 * H - rig.armR * 0.62, 0]}>
-                <Limb len={rig.upperArm} rTop={rig.armR * 1.05} rBottom={rig.armR * 0.86} mat={mats.sleeve} />
+                <Limb len={rig.upperArm} rTop={rig.armR * 1.06} rBottom={rig.armR * 1.14} mat={mats.sleeve} />
                 <group ref={setJoint(L ? 'elbowL' : 'elbowR')} position={[0, -rig.upperArm, 0]}>
-                  <Limb len={rig.foreArm} rTop={rig.armR * 0.88} rBottom={rig.armR * 0.58} mat={mats.skin} />
+                  <Limb len={rig.foreArm} rTop={rig.armR * 0.86} rBottom={rig.armR * 0.66} mat={mats.skin} />
                   <group ref={setJoint(L ? 'handL' : 'handR')} position={[0, -rig.foreArm, 0]}>
-                    <mesh material={mats.gloves} castShadow position={[0, -rig.handLen * 0.44, 0.008 * H]} scale={[0.74, 1.32, 0.58]}>
-                      <sphereGeometry args={[rig.armR * 0.92, 12, 10]} />
+                    {rig.hasCuff && (
+                      <mesh material={rig.sleeveLong ? mats.sleeve : mats.dark} castShadow position={[0, rig.handLen * 0.16, 0]}>
+                        <cylinderGeometry args={[rig.armR * 1.02, rig.armR * 0.98, rig.handLen * 0.34, 14]} />
+                      </mesh>
+                    )}
+                    <mesh material={mats.gloves} castShadow position={[0, -rig.handLen * 0.4, 0.008 * H]} scale={[0.78, 1.06, 0.6]}>
+                      <sphereGeometry args={[rig.armR * 0.98, 12, 10]} />
+                    </mesh>
+                    <mesh material={mats.gloves} castShadow position={[side * rig.armR * 0.72, -rig.handLen * 0.22, 0.004 * H]} scale={[0.55, 0.95, 0.5]}>
+                      <sphereGeometry args={[rig.armR * 0.5, 10, 8]} />
                     </mesh>
                   </group>
                 </group>
@@ -788,9 +841,9 @@ function Body({ rig, mats, setJoint }: { rig: Rig; mats: ReturnType<typeof useMa
         const L = side < 0
         return (
           <group key={side} ref={setJoint(L ? 'thighL' : 'thighR')} position={[side * rig.hipX, 0, 0]}>
-            <Limb len={rig.thigh} rTop={rig.legR * 1.0} rBottom={rig.legR * 0.76} mat={mats.pants} />
+            <Limb len={rig.thigh} rTop={rig.legR * 1.02} rBottom={rig.legR * 0.86} mat={mats.pants} />
             <group ref={setJoint(L ? 'kneeL' : 'kneeR')} position={[0, -rig.thigh, 0]}>
-              <Limb len={rig.shin} rTop={rig.legR * 0.78} rBottom={rig.legR * 0.46} mat={mats.pants} />
+              <Limb len={rig.shin} rTop={rig.legR * 0.92} rBottom={rig.legR * 0.5} mat={mats.pants} />
               <group ref={setJoint(L ? 'ankleL' : 'ankleR')} position={[0, -rig.shin, 0]}>
                 <mesh material={mats.shoes} castShadow receiveShadow position={[0, -rig.shoeH * 0.5, rig.shoeL * 0.16]}>
                   <boxGeometry args={[rig.shoeW, rig.shoeH, rig.shoeL]} />
