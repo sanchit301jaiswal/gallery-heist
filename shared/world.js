@@ -95,8 +95,8 @@ export const TOTAL_VALUE = PAINTINGS.reduce((a, p) => a + p.value, 0)
 
 // --- forgery benches -------------------------------------------------------
 export const BENCHES = [
-  { id: 'b1', pos: [-7.9, -18.0], rotY: Math.PI / 2, name: 'Conservation Table' },
-  { id: 'b2', pos: [7.9, 18.0], rotY: Math.PI / 2, name: 'Conservation Table' },
+  { id: 'b1', pos: [-7.9, -14.2], rotY: Math.PI / 2, name: 'Conservation Table' },
+  { id: 'b2', pos: [7.9, 14.2], rotY: Math.PI / 2, name: 'Conservation Table' },
   { id: 'b3', pos: [24.2, 6.6], rotY: -Math.PI / 2, name: 'Conservation Table' },
   { id: 'b4', pos: [-24.2, -6.6], rotY: Math.PI / 2, name: 'Conservation Table' }
 ]
@@ -139,7 +139,9 @@ export const SPAWNS = {
   spectator: [[0, 0]]
 }
 
-export const ESCAPE = { x: 0, z: 23.4, r: 3.6 }
+// The way out is the entrance the thieves came in by, at the south doorway.
+// It must NOT overlap the south wall paintings, or a swap would bank instantly.
+export const ESCAPE = { x: 0, z: 11.8, r: 2.4 }
 
 export const GALLERY_OF = (x, z) => {
   if (z < -9 && Math.abs(x) < 9) return 'north'

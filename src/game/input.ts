@@ -24,7 +24,9 @@ export function initInput(el: HTMLElement) {
   const ku = (e: KeyboardEvent) => {
     const k = e.key.toLowerCase()
     input.keys.delete(k)
-    if (k === 'e') { input.eHeld = false; input.ePressed = false }
+    // ePressed is consumed by the interaction tick, not cleared here: a quick
+    // tap can start and end between two ticks and must still register
+    if (k === 'e') input.eHeld = false
   }
   window.addEventListener('keydown', kd)
   window.addEventListener('keyup', ku)

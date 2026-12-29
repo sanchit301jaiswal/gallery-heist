@@ -229,10 +229,13 @@ function Controller({
 /* ------------------------------------------------------------ interaction */
 const DURATION: Record<string, number> = { photo: 1.5, swap: 2.3, inspect: 2.1, restore: 3.0, arrest: 0 }
 
+// paintings carry [x,y,z]; benches and other props carry [x,z]
+function flatZ(pos: number[]) { return pos.length > 2 ? pos[2] : pos[1] }
+
 function nearest<T extends { pos: number[] }>(arr: T[], x: number, z: number, max: number) {
   let best: T | null = null, bd = max
   for (const it of arr) {
-    const d = Math.hypot(it.pos[0] - x, it.pos[2] - z)
+    const d = Math.hypot(it.pos[0] - x, flatZ(it.pos) - z)
     if (d < bd) { bd = d; best = it }
   }
   return best
@@ -242,9 +245,16 @@ function pickTarget(p: PlayerView, snap: Snapshot): Target | null {
   const priv = live.priv
   const x = p.x, z = p.z
   if (p.detained > 0) return null
+  const dTo = (o: any) => Math.hypot(o.pos[0] - x, flatZ(o.pos) - z)
 
   if (p.team === 'thief') {
     const paint = nearest(PAINTINGS as any[], x, z, 3.1)
+    const bench = nearest(BENCHES as any[], x, z, 3.3)
+    const canForge = !!bench && !p.carrying && priv.photos.some(id => !priv.forgeries[id])
+    // whichever is closer wins, so a table next to a painting is still usable
+    if (canForge && (!paint || dTo(bench) <= dTo(paint))) {
+      return { kind: 'forge', label: 'Forge at the table', hint: 'press E' }
+    }
     if (paint) {
       const st = snap.paintings.find(s => s.id === (paint as any).id)
       if (st && st.state === 'original') {
@@ -255,12 +265,6 @@ function pickTarget(p: PlayerView, snap: Snapshot): Target | null {
           return { kind: 'swap', id: st.id, label: 'Hang your forgery', hint: 'hold E' }
         }
       }
-      return null
-    }
-    const bench = nearest(BENCHES as any[], x, z, 3.3)
-    if (bench && !p.carrying) {
-      const ready = priv.photos.filter(id => !priv.forgeries[id])
-      if (ready.length) return { kind: 'forge', label: 'Forge at the table', hint: 'press E' }
     }
     return null
   }
