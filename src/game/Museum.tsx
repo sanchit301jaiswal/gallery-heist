@@ -315,29 +315,38 @@ function Painting({
 
   return (
     <group position={[p.pos[0], p.pos[1], p.pos[2]]} rotation-y={p.rotY}>
-      {/* frame */}
-      <mesh castShadow position-z={0.02}>
-        <boxGeometry args={[w + 0.34, h + 0.34, 0.14]} />
+      {/* a heavy gilt frame in three steps: outer moulding, a lit bevel, and
+          the pale inner slip that sits against the canvas */}
+      <mesh castShadow position-z={0.0}>
+        <boxGeometry args={[w + 0.52, h + 0.52, 0.2]} />
         <primitive object={frameMat} attach="material" />
       </mesh>
-      <mesh position-z={0.1}>
-        <boxGeometry args={[w + 0.12, h + 0.12, 0.02]} />
-        <meshStandardMaterial color="#8a6b22" metalness={0.9} roughness={0.4} />
+      <mesh position-z={0.1} castShadow>
+        <boxGeometry args={[w + 0.34, h + 0.34, 0.12]} />
+        <meshStandardMaterial color="#e6c778" metalness={1} roughness={0.3} envMapIntensity={1.5} />
+      </mesh>
+      <mesh position-z={0.155}>
+        <boxGeometry args={[w + 0.18, h + 0.18, 0.05]} />
+        <meshStandardMaterial color="#f4e4b4" metalness={0.85} roughness={0.42} envMapIntensity={1.2} />
+      </mesh>
+      <mesh position-z={0.175}>
+        <boxGeometry args={[w + 0.06, h + 0.06, 0.02]} />
+        <meshStandardMaterial color="#5b4318" metalness={0.7} roughness={0.55} />
       </mesh>
       {/* art or empty frame */}
       {state === 'stolen' ? (
-        <mesh position-z={0.115}>
+        <mesh position-z={0.19}>
           <planeGeometry args={[w, h]} />
           <meshStandardMaterial color="#15110d" roughness={0.95} />
         </mesh>
       ) : (
-        <mesh position-z={0.118}>
+        <mesh position-z={0.19}>
           <planeGeometry args={[w, h]} />
           <primitive object={canvasMat} attach="material" />
         </mesh>
       )}
       {state === 'fake' && exposed && (
-        <mesh position-z={0.126}>
+        <mesh position-z={0.196}>
           <planeGeometry args={[w, h]} />
           <meshBasicMaterial color="#ff2d2d" transparent opacity={0.16} />
         </mesh>

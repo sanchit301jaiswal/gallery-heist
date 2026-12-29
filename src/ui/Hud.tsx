@@ -57,7 +57,7 @@ export function Hud() {
           {me.team === 'thief' ? (
             <>
               <Obj done={me.photos > 0} text="Photograph a painting" />
-              <Obj done={me.forgeries > 0} text="Forge a copy at the table" />
+              <Obj done={me.forgeries > 0} text="Paint the fake" />
               <Obj done={!!me.carrying} text="Cut the original out" />
               <Obj done={me.stats.banked > 0} text="Get the roll to the van" />
             </>

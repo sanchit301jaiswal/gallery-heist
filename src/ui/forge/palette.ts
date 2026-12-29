@@ -7,8 +7,8 @@ export interface PaintColor {
 }
 
 /**
- * Sixteen blobs: a full hue spread plus the values a forgery actually needs
- * (white through black). Ordered into two columns of eight on screen.
+ * Twenty-four dabs: a full hue spread plus the values a forgery needs (white
+ * through black). Ordered into three columns of eight on screen.
  */
 export const PALETTE: PaintColor[] = [
   { id: 'titanium', name: 'Titanium White', rgb: [245, 242, 233] },
@@ -27,6 +27,14 @@ export const PALETTE: PaintColor[] = [
   { id: 'teal', name: 'Viridian', rgb: [40, 116, 108] },
   { id: 'moss', name: 'Olive', rgb: [86, 96, 54] },
   { id: 'slate', name: 'Slate Grey', rgb: [108, 112, 116] },
+  { id: 'yellow', name: 'Cadmium Yellow', rgb: [238, 205, 72] },
+  { id: 'green', name: 'Sap Green', rgb: [76, 142, 74] },
+  { id: 'cyan', name: 'Cerulean', rgb: [86, 176, 198] },
+  { id: 'forest', name: 'Forest Green', rgb: [40, 84, 58] },
+  { id: 'dusk', name: 'Dusk Violet', rgb: [86, 74, 104] },
+  { id: 'sand', name: 'Raw Sienna', rgb: [168, 132, 88] },
+  { id: 'mist', name: 'Mist Grey', rgb: [176, 178, 172] },
+  { id: 'wine', name: 'Oxblood', rgb: [86, 34, 44] },
 ]
 
 export type BrushId = 'thin' | 'normal' | 'thick' | 'eraser'

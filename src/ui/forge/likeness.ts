@@ -1,48 +1,69 @@
 /**
  * Likeness scoring for the forgery painting screen.
  *
- * The score answers one question: how much of the reference, weighted by how
- * much canvas each colour region occupies, has the player actually reproduced?
+ * The score answers one question: how well did the player reproduce the colour
+ * masses they went for? It is not "what fraction of the sheet did you cover".
+ * Nothing here is time-based; it reads two bitmaps, the reference photo and the
+ * paint layer, downsampled onto the same small grid.
  *
- * Nothing here is time-based. It reads two bitmaps: the reference photo and the
- * player's paint layer. Both are downsampled to the same small grid, then
- * compared cell by cell.
+ * Four rules, each of which exists because of a way the score was beatable:
  *
- * Two ideas make it behave like the real thing:
+ * 1. UNPAINTED IS NOT WRONG. A bare cell is not attempted, so it is left out of
+ *    the judgement entirely. Before this rule, a player who honestly blocked in
+ *    the three biggest masses was capped near the share of the sheet those
+ *    masses covered, while a cheat that flooded one colour collected that
+ *    colour's whole share. Honest partial work has to beat a flat fill.
  *
- * 1. AREA WEIGHT. The reference is clustered into a small palette of colour
- *    regions. Every cell's weight is the share of the reference that its colour
- *    region covers. A cell in a background that fills 40% of the painting counts
- *    far more than a cell on an eye or a highlight. Painting a big colour mass
- *    right therefore moves the bar several points; painting a thin line of
- *    detail moves it a fraction of a point. That is exactly the "block in the
- *    big areas first, detail barely registers" rule the real game rewards.
+ * 2. WRONG PAINT IS WORSE THAN NOTHING. A cell whose paint is clearly closer to
+ *    another reference region than to its own counts negative. Flooding the
+ *    sheet with one colour therefore nets (2 * share - 1) on that colour, not
+ *    its share.
  *
- * 2. PERCEPTUAL TOLERANCE. Colour difference uses the redmean formula (a cheap
- *    perceptual RGB distance) fed through a Gaussian. A hand-mixed match within
- *    ~15% of the reference colour scores ~0.75, an exact match 1.0, and a wrong
- *    colour drops to near zero. Unpainted cells score 0, so leaving canvas blank
- *    holds the bar down.
+ * 3. THE MASSS YOU TOUCHED ARE SCORED BY HOW MUCH OF EACH YOU COVERED. A region
+ *    attempted at 30% contributes 30% of its quality, so dotting a dab in every
+ *    mass does not pass. Breadth then multiplies: the more of the reference's
+ *    colour masses you take on, the less your score is docked.
+ *
+ * 4. VARIETY. The paint has to vary the way the reference varies. A uniform fill
+ *    has zero colour spread, whatever colour it is, so it scores zero no matter
+ *    how close that colour sits to the painting's mid-tones. This is what kills
+ *    Ivory Black on dark paintings, which the area maths alone could not.
+ *
+ * Colour difference uses the redmean metric fed through a Gaussian, so a
+ * hand-mixed near match scores well and a wrong colour scores near zero.
  */
-
 export type RGB = [number, number, number]
 
 export interface LikenessOptions {
-  /** Longest side of the scoring grid, in cells. 64 keeps a 4k canvas cheap. */
+  /** Longest side of the scoring grid, in cells. */
   gridMax?: number
   /** How forgiving the colour match is. Larger = more forgiving. */
   tolerance?: number
   /** Weight floor for small regions, so fine detail still counts a little. */
   detailFloor?: number
+  /** How much a cell painted in the wrong region's colour costs. */
+  wrongPenalty?: number
+  /** Margin by which another region must beat the cell's own colour to count as wrong paint. */
+  wrongMargin?: number
+  /** Regions closer together than this are treated as the same colour mass. */
+  distinctMargin?: number
+  /** Painted colour spread, as a fraction of the reference's spread, at which variety is satisfied. */
+  varietyFloor?: number
 }
 
 export interface LikenessResult {
   /** 0-100, one decimal. */
   score: number
-  /** Fraction of weighted cells that carry paint. */
+  /** Fraction of the canvas that carries paint. */
   coverage: number
-  /** Per-region breakdown, biggest region first. Used by the debug panel. */
-  regions: { color: RGB; share: number; match: number }[]
+  /** Share of the canvas's colour masses the player has taken on, weighted by size. */
+  breadth: number
+  /** Painted colour spread over reference colour spread, 0-1 after the floor. */
+  variety: number
+  /** Quality of the masses touched, before breadth and variety. */
+  base: number
+  /** Per-region breakdown, biggest region first. */
+  regions: { color: RGB; share: number; attempt: number; quality: number }[]
   grid: { nx: number; ny: number }
 }
 
@@ -50,16 +71,19 @@ const DEFAULTS: Required<LikenessOptions> = {
   gridMax: 64,
   tolerance: 4.2,
   detailFloor: 0.12,
+  wrongPenalty: 0.5,
+  wrongMargin: 0.16,
+  distinctMargin: 0.03,
+  varietyFloor: 0.15,
 }
 
-/** redmean colour distance, normalised to roughly 0..1. */
+/** redmean colour distance, normalised so black-to-white is about 1. */
 export function colorDistance(a: RGB, b: RGB): number {
   const rmean = (a[0] + b[0]) / 2
   const dr = a[0] - b[0]
   const dg = a[1] - b[1]
   const db = a[2] - b[2]
   const d2 = (2 + rmean / 256) * dr * dr + 4 * dg * dg + (2 + (255 - rmean) / 256) * db * db
-  // 765 is the distance between black and white under this metric.
   return Math.sqrt(d2) / 765
 }
 
@@ -69,18 +93,8 @@ export function colorMatch(a: RGB, b: RGB, tolerance: number): number {
   return Math.exp(-(d * tolerance) * (d * tolerance))
 }
 
-/**
- * Downsample an image or canvas into a flat RGBA buffer on the scoring grid.
- * `drawImage` does the area averaging for us, which is what keeps a 4-pixel
- * brush stroke from being judged at full resolution.
- */
-export function rasterize(
-  source: CanvasImageSource,
-  sw: number,
-  sh: number,
-  nx: number,
-  ny: number,
-): ImageData {
+/** Downsample an image or canvas onto the scoring grid, area averaged. */
+export function rasterize(source: CanvasImageSource, sw: number, sh: number, nx: number, ny: number): ImageData {
   const c = document.createElement('canvas')
   c.width = nx
   c.height = ny
@@ -91,23 +105,20 @@ export function rasterize(
   return ctx.getImageData(0, 0, nx, ny)
 }
 
-/** k-means over the reference's cells, deterministic, cheap. */
-function clusterReference(
-  cells: RGB[],
-  weights: number[],
-  k: number,
-  iterations = 6,
-): { centers: RGB[]; assignment: number[]; shares: number[] } {
-  // Seed from the luminance-sorted samples so the initial centres spread out.
-  const order = cells
-    .map((c, i) => ({ i, l: 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2] }))
-    .sort((a, b) => a.l - b.l)
+/** Grid size for a canvas of a given pixel size. */
+export function gridFor(width: number, height: number, max = 64): { nx: number; ny: number } {
+  const scale = max / Math.max(width, height)
+  return { nx: Math.max(8, Math.round(width * scale)), ny: Math.max(8, Math.round(height * scale)) }
+}
+
+/** k-means over the reference's cells, deterministic and cheap. */
+export function clusterReference(cells: RGB[], weights: number[], k: number, iterations = 6) {
+  const order = cells.map((c, i) => ({ i, l: 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2] })).sort((a, b) => a.l - b.l)
   const centers: RGB[] = []
   for (let j = 0; j < k; j++) {
     const pick = order[Math.min(order.length - 1, Math.floor(((j + 0.5) / k) * order.length))]
     centers.push([...cells[pick.i]] as RGB)
   }
-
   const assignment = new Array(cells.length).fill(0)
   for (let it = 0; it < iterations; it++) {
     for (let i = 0; i < cells.length; i++) {
@@ -135,7 +146,6 @@ function clusterReference(
       if (sum[j][3] > 0) centers[j] = [sum[j][0] / sum[j][3], sum[j][1] / sum[j][3], sum[j][2] / sum[j][3]]
     }
   }
-
   const shares = new Array(centers.length).fill(0)
   let total = 0
   for (let i = 0; i < cells.length; i++) {
@@ -146,80 +156,175 @@ function clusterReference(
   return { centers, assignment, shares }
 }
 
+export interface ReferenceAnalysis {
+  nx: number
+  ny: number
+  cells: RGB[]
+  centers: RGB[]
+  assignment: number[]
+  shares: number[]
+  /** Colour spread of the reference: how far its regions sit from its mean colour. */
+  spread: number
+}
+
+/** Everything the scorer needs from a reference photo, computed once per photo. */
+export function analyzeReference(reference: ImageData, options?: LikenessOptions, k = 8): ReferenceAnalysis {
+  const opts = { ...DEFAULTS, ...(options || {}) }
+  const { width: nx, height: ny } = reference
+  const cells: RGB[] = []
+  const ones: number[] = []
+  for (let i = 0; i < nx * ny; i++) {
+    const o = i * 4
+    cells.push([reference.data[o], reference.data[o + 1], reference.data[o + 2]])
+    ones.push(1)
+  }
+  const { centers, assignment, shares } = clusterReference(cells, ones, k)
+
+  // Reference spread: region centres against the overall mean colour.
+  let mr = 0
+  let mg = 0
+  let mb = 0
+  for (let j = 0; j < centers.length; j++) {
+    mr += centers[j][0] * shares[j]
+    mg += centers[j][1] * shares[j]
+    mb += centers[j][2] * shares[j]
+  }
+  const mean: RGB = [mr, mg, mb]
+  let spread = 0
+  for (let j = 0; j < centers.length; j++) spread += shares[j] * colorDistance(centers[j], mean)
+
+  void opts
+  return { nx, ny, cells, centers, assignment, shares, spread }
+}
+
 export interface ScoreInput {
   reference: ImageData
   paint: ImageData
   options?: LikenessOptions
+  /** Pass a cached analysis when scoring the same reference repeatedly. */
+  analysis?: ReferenceAnalysis
 }
 
-/**
- * Compare a paint layer against the reference on the same grid.
- * `reference` and `paint` must share dimensions.
- */
-export function scoreLikeness({ reference, paint, options }: ScoreInput): LikenessResult {
+export function scoreLikeness({ reference, paint, options, analysis }: ScoreInput): LikenessResult {
   const opts = { ...DEFAULTS, ...(options || {}) }
-  const { width: nx, height: ny } = reference
+  const ref = analysis ?? analyzeReference(reference, opts)
+  const { nx, ny, cells, centers, assignment, shares } = ref
+  const K = centers.length
 
-  const cells: RGB[] = []
-  const blank: number[] = []
-  for (let i = 0; i < nx * ny; i++) {
-    const o = i * 4
-    cells.push([reference.data[o], reference.data[o + 1], reference.data[o + 2]])
-    blank.push(1)
-  }
-
-  const K = 8
-  const { centers, assignment, shares } = clusterReference(cells, blank, K)
+  // Detail floor: a cell in a small region still counts a little.
   const maxShare = Math.max(...shares, 1e-6)
-
-  // Area weight: a cell inherits its colour region's share of the canvas.
   const weights = new Float32Array(nx * ny)
   for (let i = 0; i < nx * ny; i++) {
     const share = shares[assignment[i]] / maxShare
     weights[i] = opts.detailFloor + (1 - opts.detailFloor) * share
   }
 
-  let num = 0
+  const regionCells = new Array(K).fill(0)
+  const regionPainted = new Array(K).fill(0)
+  const regionQuality = new Array(K).fill(0)
+  let paintedWeight = 0
+  let pr = 0
+  let pg = 0
+  let pb = 0
   let den = 0
-  let painted = 0
-  const regionNum = new Array(K).fill(0)
-  const regionDen = new Array(K).fill(0)
 
   for (let i = 0; i < nx * ny; i++) {
     const o = i * 4
     const w = weights[i]
+    const region = assignment[i]
     den += w
-    regionDen[assignment[i]] += w
+    regionCells[region] += 1
 
     const alpha = paint.data[o + 3] / 255
-    if (alpha < 0.35) continue // bare canvas scores nothing
+    if (alpha < 0.35) continue // bare canvas: not attempted, so not judged
 
-    painted += w
-    const m = colorMatch(cells[i], [paint.data[o], paint.data[o + 1], paint.data[o + 2]], opts.tolerance)
-    num += w * m * Math.min(1, alpha / 0.75)
-    regionNum[assignment[i]] += w * m
+    paintedWeight += w
+    regionPainted[region] += 1
+    pr += paint.data[o] * w
+    pg += paint.data[o + 1] * w
+    pb += paint.data[o + 2] * w
+
+    const paintedColor: RGB = [paint.data[o], paint.data[o + 1], paint.data[o + 2]]
+    const own = colorMatch(cells[i], paintedColor, opts.tolerance)
+    let other = 0
+    for (let r = 0; r < K; r++) {
+      if (r === region) continue
+      // Only a region that is genuinely a different colour can call this paint
+      // wrong. Two near-duplicate regions must not penalise each other.
+      if (colorDistance(centers[r], centers[region]) < opts.distinctMargin) continue
+      const m = colorMatch(centers[r], paintedColor, opts.tolerance)
+      if (m > other) other = m
+    }
+    const quality = other - own > opts.wrongMargin ? -opts.wrongPenalty : own
+    regionQuality[region] += quality * Math.min(1, alpha / 0.75)
   }
 
-  const raw = den > 0 ? num / den : 0
-
-  const regions = centers
-    .map((color, j) => ({
+  // Region attempt and quality. Quality is spread over the whole region, so a
+  // region touched only in part contributes only that part.
+  const regions = centers.map((color, j) => {
+    const n = Math.max(1, regionCells[j])
+    return {
       color,
       share: shares[j],
-      match: regionDen[j] > 0 ? regionNum[j] / regionDen[j] : 0,
-    }))
-    .sort((a, b) => b.share - a.share)
+      attempt: regionPainted[j] / n,
+      quality: regionQuality[j] / n,
+    }
+  })
+
+  let attemptWeight = 0
+  let weightedQuality = 0
+  for (const r of regions) {
+    attemptWeight += r.share * r.attempt
+    weightedQuality += r.share * r.attempt * r.quality
+  }
+  const base = attemptWeight > 0 ? weightedQuality / attemptWeight : 0
+  const breadth = 0.72 + 0.28 * Math.min(1, attemptWeight)
+
+  // Variety: the paint must vary the way the masses it took on vary. Comparing
+  // against the whole reference would punish an honest block-in of three similar
+  // masses, so the yardstick is the spread of the regions actually attempted.
+  let variety = 0
+  if (paintedWeight > 0) {
+    let ar = 0
+    let ag = 0
+    let ab = 0
+    let aw = 0
+    for (const r of regions) {
+      const w = r.share * r.attempt
+      ar += r.color[0] * w
+      ag += r.color[1] * w
+      ab += r.color[2] * w
+      aw += w
+    }
+    const attemptedMean: RGB = aw > 0 ? [ar / aw, ag / aw, ab / aw] : [0, 0, 0]
+    let expected = 0
+    for (const r of regions) expected += r.share * r.attempt * colorDistance(r.color, attemptedMean)
+    expected = aw > 0 ? expected / aw : 0
+
+    const mean: RGB = [pr / paintedWeight, pg / paintedWeight, pb / paintedWeight]
+    let spread = 0
+    for (let i = 0; i < nx * ny; i++) {
+      const o = i * 4
+      if (paint.data[o + 3] / 255 < 0.35) continue
+      spread += weights[i] * colorDistance([paint.data[o], paint.data[o + 1], paint.data[o + 2]], mean)
+    }
+    spread /= paintedWeight
+
+    // Only a paint with no spread at all is uniform. The floor is deliberately
+    // low: an honest block-in of three similar masses is nearly one colour and
+    // must not be punished for it, while a flooded sheet has zero spread.
+    variety = expected > 1e-4 ? Math.min(1, spread / (opts.varietyFloor * expected)) : 1
+  }
+
+  const score = Math.max(0, base) * breadth * variety
 
   return {
-    score: Math.round(raw * 1000) / 10,
-    coverage: den > 0 ? painted / den : 0,
-    regions,
+    score: Math.round(Math.min(1, score) * 1000) / 10,
+    coverage: den > 0 ? paintedWeight / den : 0,
+    breadth,
+    variety,
+    base: Math.max(0, base),
+    regions: regions.slice().sort((a, b) => b.share - a.share),
     grid: { nx, ny },
   }
-}
-
-/** Grid size for a canvas of a given pixel size. */
-export function gridFor(width: number, height: number, max = 64): { nx: number; ny: number } {
-  const scale = max / Math.max(width, height)
-  return { nx: Math.max(8, Math.round(width * scale)), ny: Math.max(8, Math.round(height * scale)) }
 }

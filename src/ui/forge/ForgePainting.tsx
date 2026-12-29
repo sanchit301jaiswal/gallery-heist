@@ -386,7 +386,8 @@ export function ForgePainting({
           })}
         </div>
 
-        {/* reference photo */}
+        {/* middle column: reference photo above the brush panel */}
+        <div className="forge-panel">
         <div className="forge-photo-wrap">
           <div className="forge-photo">
             <img src={target.image} alt={target.title || 'Reference photograph'} draggable={false} />
@@ -434,6 +435,8 @@ export function ForgePainting({
         </div>
 
         {/* canvas */}
+        </div>
+
         <div className="forge-canvas-wrap" ref={wrapRef}>
                     {/* likeness */}
           <div className="forge-likeness" ref={barRef}>
