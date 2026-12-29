@@ -360,7 +360,11 @@ function nearest<T extends { pos: number[] }>(arr: T[], x: number, z: number, ma
 }
 
 function pickTarget(p: PlayerView, snap: Snapshot): Target | null {
-  const priv = live.priv
+  // the private state arrives a beat after the snapshot, so every read of it
+  // defaults rather than throwing in the middle of the interaction tick
+  const priv: any = live.priv || {}
+  const photos: string[] = priv.photos || []
+  const forgeries: Record<string, number> = priv.forgeries || {}
   const x = p.x, z = p.z
   if (p.detained > 0) return null
   const dTo = (o: any) => Math.hypot(o.pos[0] - x, flatZ(o.pos) - z)
@@ -436,7 +440,7 @@ function pickTarget(p: PlayerView, snap: Snapshot): Target | null {
     }
     const paint = nearest(PAINTINGS as any[], x, z, 3.1)
     const bench = nearest(BENCHES as any[], x, z, 3.3)
-    const canForge = !!bench && !p.carrying && priv.photos.some(id => priv.forgeries[id] === undefined)
+    const canForge = !!bench && !p.carrying && photos.some(id => forgeries[id] === undefined)
     if (canForge && (!paint || dTo(bench) <= dTo(paint))) {
       if (!has('paints')) {
         return { kind: 'need', label: 'Forge at the table', hint: 'you need paint supplies' }
@@ -451,11 +455,11 @@ function pickTarget(p: PlayerView, snap: Snapshot): Target | null {
     if (paint) {
       const st = snap.paintings.find(s => s.id === (paint as any).id)
       if (st && st.state === 'original') {
-        if (!priv.photos.includes(st.id)) {
+        if (!photos.includes(st.id)) {
           if (!has('camera')) return { kind: 'need', label: 'Photograph the painting', hint: 'you need a camera' }
           return { kind: 'photo', id: st.id, label: 'Photograph the painting', hint: 'hold E · raise the camera' }
         }
-        if (priv.forgeries[st.id] !== undefined && !p.carrying) {
+        if (forgeries[st.id] !== undefined && !p.carrying) {
           if (!has('knife')) return { kind: 'need', label: 'Cut the canvas out', hint: 'you need a utility knife' }
           if (slotsUsed >= (p.slots || SLOTS)) {
             return { kind: 'need', label: 'Cut the canvas out', hint: 'the roll needs a slot — press X to drop something' }
@@ -463,7 +467,7 @@ function pickTarget(p: PlayerView, snap: Snapshot): Target | null {
           return { kind: 'cut', id: st.id, label: 'Cut the canvas out', hint: 'hold E' }
         }
       }
-      if (st && st.state === 'cut' && priv.forgeries[st.id] !== undefined) {
+      if (st && st.state === 'cut' && forgeries[st.id] !== undefined) {
         if (!has('tape')) return { kind: 'need', label: 'Tape the forgery in', hint: 'you need tape' }
         return { kind: 'tape', id: st.id, label: 'Tape the forgery in', hint: 'hold E' }
       }
