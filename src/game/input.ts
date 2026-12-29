@@ -1,8 +1,8 @@
 export const input = {
   keys: new Set<string>(),
   yaw: 0,            // camera orbit angle
-  pitch: 0.34,
-  dist: 7.4,
+  pitch: 0.22,
+  dist: 7.0,
   locked: false,
   ePressed: false,   // edge triggered, consumed by the scene
   eHeld: false,

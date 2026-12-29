@@ -16,7 +16,7 @@ function useMats(q: Quality) {
     const goldDark = new THREE.MeshStandardMaterial({ color: '#8c6f1e', metalness: 1, roughness: 0.42, envMapIntensity: 1.2 })
     const bronze = new THREE.MeshStandardMaterial({ color: '#8a6a3c', metalness: 0.95, roughness: 0.35, envMapIntensity: 1.2 })
     const wall = new THREE.MeshStandardMaterial({
-      map: plasterTexture('#c9b99e'), roughness: 0.94, metalness: 0.0, envMapIntensity: 0.25
+      map: plasterTexture('#c2b197'), roughness: 0.94, metalness: 0.0, envMapIntensity: 0.25
     })
     const trim = new THREE.MeshStandardMaterial({ color: '#efe6d4', roughness: 0.6, metalness: 0.05 })
     const wood = new THREE.MeshStandardMaterial({ map: woodTexture('#4b2f1c'), roughness: 0.62, metalness: 0.08, envMapIntensity: 0.5 })
@@ -70,7 +70,7 @@ function FloorPiece({ rect, base }: { rect: number[], base: THREE.Texture }) {
     t.needsUpdate = true
     t.wrapS = t.wrapT = THREE.RepeatWrapping
     t.repeat.set(w / 2.4, d / 2.4)
-    return new THREE.MeshStandardMaterial({ map: t, roughness: 0.14, metalness: 0.06, envMapIntensity: 1.0 })
+    return new THREE.MeshStandardMaterial({ map: t, roughness: 0.19, metalness: 0.08, envMapIntensity: 1.15 })
   }, [base, w, d])
   return (
     <mesh rotation-x={-Math.PI / 2} position={[(x1 + x2) / 2, 0, (z1 + z2) / 2]} receiveShadow>
@@ -227,17 +227,17 @@ function Atrium({ mats, q }: { mats: ReturnType<typeof useMats>; q: Quality }) {
 
       {/* floor inlay */}
       <mesh rotation-x={-Math.PI / 2} position={[0, 0.008, 0]}>
-        <ringGeometry args={[3.4, 4.0, 64]} />
-        <meshStandardMaterial color="#3a3128" roughness={0.25} metalness={0.2} />
+        <ringGeometry args={[3.86, 4.02, 72]} />
+        <meshStandardMaterial color="#5c5040" roughness={0.3} metalness={0.25} />
       </mesh>
       <mesh rotation-x={-Math.PI / 2} position={[0, 0.006, 0]}>
-        <ringGeometry args={[5.4, 5.7, 64]} />
-        <meshStandardMaterial color="#b8a67e" roughness={0.3} metalness={0.5} />
+        <ringGeometry args={[5.55, 5.68, 72]} />
+        <meshStandardMaterial color="#a9976f" roughness={0.32} metalness={0.45} />
       </mesh>
       {[0, 1, 2, 3].map(i => (
         <mesh key={i} rotation-x={-Math.PI / 2} rotation-z={(i * Math.PI) / 2} position={[0, 0.007, 0]}>
-          <planeGeometry args={[0.24, 11.4]} />
-          <meshStandardMaterial color="#b8a67e" roughness={0.35} metalness={0.4} />
+          <planeGeometry args={[0.1, 11.2]} />
+          <meshStandardMaterial color="#a9976f" roughness={0.35} metalness={0.4} />
         </mesh>
       ))}
 
@@ -494,7 +494,7 @@ export function Museum({
   playerPos: React.MutableRefObject<{ x: number; z: number }>
 }) {
   const mats = useMats(q)
-  const base = useMemo(() => marbleTexture('#e8e0d0', '#79715f', 5), [])
+  const base = useMemo(() => marbleTexture('#d8cdb8', '#6a6150', 5), [])
   const stateOf = useMemo(() => {
     const m = new Map<string, { state: string; exposed: boolean }>()
     for (const p of paintings) m.set(p.id, p)

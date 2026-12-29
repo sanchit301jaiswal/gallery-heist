@@ -17,12 +17,12 @@ import type { PlayerView, Snapshot } from '../net/types'
 function Lights({ q }: { q: Quality }) {
   return (
     <>
-      <ambientLight intensity={0.26} color="#ffdfb4" />
-      <hemisphereLight args={['#ffe6bd', '#1d1712', 0.4]} />
+      <ambientLight intensity={0.17} color="#ffdfb4" />
+      <hemisphereLight args={['#ffe6bd', '#161009', 0.26]} />
       <directionalLight
         castShadow={q.shadows}
         position={[10, 26, 14]}
-        intensity={1.55}
+        intensity={1.75}
         color="#fff0cf"
         shadow-mapSize-width={q.shadowMap}
         shadow-mapSize-height={q.shadowMap}
@@ -35,11 +35,19 @@ function Lights({ q }: { q: Quality }) {
         shadow-bias={-0.0008}
         shadow-normalBias={0.02}
       />
-      <spotLight position={[0, 10.6, 0]} angle={0.7} penumbra={0.9} intensity={2.2} distance={26} color="#ffe3b0" target-position={[0, 0, 0]} />
-      <pointLight position={[0, 5, -18]} intensity={9} distance={22} color="#ffcf9a" />
-      <pointLight position={[0, 5, 18]} intensity={9} distance={22} color="#ffcf9a" />
-      <pointLight position={[18, 5, 0]} intensity={9} distance={22} color="#ffd7a6" />
-      <pointLight position={[-18, 5, 0]} intensity={9} distance={22} color="#ffd7a6" />
+      <spotLight position={[0, 10.4, 0]} angle={0.62} penumbra={0.95} intensity={6} distance={30} color="#ffe3b0" />
+      <pointLight position={[0, 4.6, -18]} intensity={16} distance={24} color="#ffcf9a" />
+      <pointLight position={[0, 4.6, 18]} intensity={16} distance={24} color="#ffcf9a" />
+      <pointLight position={[18, 4.6, 0]} intensity={16} distance={24} color="#ffd7a6" />
+      <pointLight position={[-18, 4.6, 0]} intensity={16} distance={24} color="#ffd7a6" />
+      {q.paintingLights && (
+        <>
+          <spotLight position={[0, 6.4, -22]} angle={1.1} penumbra={1} intensity={9} distance={16} color="#ffe0ad" />
+          <spotLight position={[0, 6.4, 22]} angle={1.1} penumbra={1} intensity={9} distance={16} color="#ffe0ad" />
+          <spotLight position={[22, 6.4, 0]} angle={1.1} penumbra={1} intensity={9} distance={16} color="#ffe0ad" />
+          <spotLight position={[-22, 6.4, 0]} angle={1.1} penumbra={1} intensity={9} distance={16} color="#ffe0ad" />
+        </>
+      )}
     </>
   )
 }
@@ -201,14 +209,14 @@ function Controller({
       const px = playerPos.current.x, pz = playerPos.current.z
       let cx = px + Math.sin(cy) * Math.cos(cp) * dd
       let cz = pz + Math.cos(cy) * Math.cos(cp) * dd
-      let cyy = 1.35 + Math.sin(cp) * dd
+      let cyy = 1.5 + Math.sin(cp) * dd
       const res = moveTo(cx, cz, 0, 0, 0.4)
       cx = res.x; cz = res.z
       cyy = Math.max(0.85, Math.min(6.5, cyy))
       camTarget.current.set(cx, cyy, cz)
       const k = 1 - Math.exp(-dt * 16)
       camera.position.lerp(camTarget.current, k)
-      camera.lookAt(px, 1.35, pz)
+      camera.lookAt(px, 1.5, pz)
     }
 
     const id = setInterval(step, 50)
@@ -386,7 +394,7 @@ export const Scene = memo(function Scene({ quality, myTeam, paintings }: { quali
       camera={{ fov: 58, near: 0.08, far: 180, position: [0, 4, 24] }}
       onCreated={({ gl }) => {
         gl.toneMapping = THREE.ACESFilmicToneMapping
-        gl.toneMappingExposure = 1.02
+        gl.toneMappingExposure = 1.0
         gl.shadowMap.type = THREE.PCFSoftShadowMap
       }}
     >

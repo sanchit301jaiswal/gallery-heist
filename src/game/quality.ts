@@ -7,16 +7,15 @@ export interface Quality {
   pixelRatio: number
   anisotropy: number
   env: boolean
-  post: boolean
   paintingLights: boolean
   dust: boolean
   dome: boolean
 }
 
 export const QUALITY: Record<QualityName, Quality> = {
-  low: { name: 'low', shadows: false, shadowMap: 512, pixelRatio: 0.85, anisotropy: 2, env: true, post: false, paintingLights: false, dust: false, dome: false },
-  medium: { name: 'medium', shadows: true, shadowMap: 1024, pixelRatio: 1, anisotropy: 4, env: true, post: false, paintingLights: false, dust: true, dome: true },
-  high: { name: 'high', shadows: true, shadowMap: 2048, pixelRatio: 1.6, anisotropy: 8, env: true, post: true, paintingLights: true, dust: true, dome: true }
+  low: { name: 'low', shadows: false, shadowMap: 512, pixelRatio: 0.85, anisotropy: 2, env: true, paintingLights: false, dust: false, dome: false },
+  medium: { name: 'medium', shadows: true, shadowMap: 1024, pixelRatio: 1, anisotropy: 4, env: true, paintingLights: false, dust: true, dome: true },
+  high: { name: 'high', shadows: true, shadowMap: 2048, pixelRatio: 1.6, anisotropy: 8, env: true, paintingLights: true, dust: true, dome: true }
 }
 
 export function loadQuality(): QualityName {

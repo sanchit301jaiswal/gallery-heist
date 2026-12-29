@@ -138,11 +138,17 @@ io.on('connection', (socket) => {
   })
 })
 
+app.get('/healthz', (req, res) => res.json({ ok: true, rooms: rooms.size, players: [...rooms.values()].reduce((a, r) => a + r.players.size, 0) }))
+
 const dist = path.join(root, 'dist')
 if (fs.existsSync(dist)) {
   app.use(express.static(dist))
-  app.get('*', (req, res) => res.sendFile(path.join(dist, 'index.html')))
+  // express 5 removed the '*' string route; a plain fallback middleware is the
+  // supported way to serve the SPA shell
+  app.use((req, res, next) => {
+    if (req.method !== 'GET' || req.path.startsWith('/socket.io')) return next()
+    res.sendFile(path.join(dist, 'index.html'))
+  })
 }
-app.get('/healthz', (req, res) => res.json({ ok: true, rooms: rooms.size, players: [...rooms.values()].reduce((a, r) => a + r.players.size, 0) }))
 
 server.listen(PORT, () => console.log('gallery-heist server on :' + PORT))

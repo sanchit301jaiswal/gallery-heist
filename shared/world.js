@@ -95,8 +95,8 @@ export const TOTAL_VALUE = PAINTINGS.reduce((a, p) => a + p.value, 0)
 
 // --- forgery benches -------------------------------------------------------
 export const BENCHES = [
-  { id: 'b1', pos: [-6.6, -11.4], rotY: 0, name: 'Conservation Table' },
-  { id: 'b2', pos: [6.6, 11.4], rotY: Math.PI, name: 'Conservation Table' },
+  { id: 'b1', pos: [-7.9, -18.0], rotY: Math.PI / 2, name: 'Conservation Table' },
+  { id: 'b2', pos: [7.9, 18.0], rotY: Math.PI / 2, name: 'Conservation Table' },
   { id: 'b3', pos: [24.2, 6.6], rotY: -Math.PI / 2, name: 'Conservation Table' },
   { id: 'b4', pos: [-24.2, -6.6], rotY: Math.PI / 2, name: 'Conservation Table' }
 ]
@@ -123,7 +123,13 @@ function box(cx, cz, w, d) {
 export const COLLIDERS = [
   ...WALLS.map(w => ({ minX: w.minX, maxX: w.maxX, minZ: w.minZ, maxZ: w.maxZ, h: w.h })),
   ...PEDESTALS.map(p => box(p.pos[0], p.pos[1], p.size[0], p.size[1])),
-  ...BENCHES.map(b => box(b.pos[0], b.pos[1], BENCH_COLLIDER[0], BENCH_COLLIDER[1]))
+  // benches are rotated a quarter turn, so their collider swaps width/depth
+  ...BENCHES.map(b => {
+    const quarter = Math.abs(Math.abs(b.rotY) - Math.PI / 2) < 0.01
+    const w = quarter ? BENCH_COLLIDER[1] : BENCH_COLLIDER[0]
+    const d = quarter ? BENCH_COLLIDER[0] : BENCH_COLLIDER[1]
+    return box(b.pos[0], b.pos[1], w, d)
+  })
 ]
 
 // --- spawns ----------------------------------------------------------------
