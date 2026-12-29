@@ -69,7 +69,7 @@ export function Hud() {
           {me.team === 'thief' && me.cover > 0 && (
             <div className="inv-row blend"><span>Blending in</span><b>{me.cover >= 3 ? '●●●' : me.cover >= 2 ? '●●' : '●'}</b></div>
           )}
-          {me.carrying && <div className="carry">Carrying a stolen work — get to the EXIT</div>}
+          {me.carrying && <div className="carry">Carrying a stolen work. Get to the EXIT</div>}
         </div>
       </div>
 
@@ -125,7 +125,7 @@ export function Hud() {
 
       <div className="hud-foot">
         <span>{snap.code}</span>
-        <span className="dim">WASD move · Shift run · E interact</span>
+        <span className="dim">WASD move · Shift sprint · E interact · Esc frees the mouse</span>
         <button className="link tiny" onClick={() => net.leaveRoom()}>leave</button>
       </div>
     </div>

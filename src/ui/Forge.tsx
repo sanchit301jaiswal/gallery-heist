@@ -55,7 +55,7 @@ export function ForgeModal() {
         setTimeout(() => {
           net.sendAction('forge', { painting: chosen, quality: q })
           setForgeOpen(false)
-          pushToast(`Forgery produced — ${q}% match`, 'good')
+          pushToast(`Forgery produced, ${q}% match`, 'good')
         }, 700)
       } else {
         setRound(r => r + 1)

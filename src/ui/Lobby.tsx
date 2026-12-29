@@ -91,9 +91,21 @@ export function Lobby() {
         </div>
       )}
 
+      <div className="controls-card">
+        <div className="cc-title">Controls</div>
+        <div className="cc-grid">
+          <span><b>W A S D</b> move (relative to the camera)</span>
+          <span><b>Mouse</b> look. Click once to capture the pointer</span>
+          <span><b>Shift</b> sprint</span>
+          <span><b>E</b> interact / hold to act</span>
+          <span><b>Wheel</b> zoom the camera</span>
+          <span><b>Esc</b> release the pointer</span>
+        </div>
+      </div>
+
       <div className="lobby-hint">
         Share the six-character code. Everyone who joins picks a team, then the host starts.
-        Six players or more is where it gets good — but two works.
+        Six players or more is where it gets good. Two works too.
         {live.transport === 'peerjs' && (
           <span className="hostnote"> This build runs the match in the host's browser: if the host closes the tab, the match ends.</span>
         )}
@@ -108,7 +120,7 @@ function PlayerRow({ p, me }: { p: any; me: boolean }) {
       <span className="dot" style={{ background: p.color }} />
       <span className="pname">{p.name}{me ? ' (you)' : ''}</span>
       {live.snap!.hostId === p.id && <span className="crown">host</span>}
-      <span className={'ready' + (p.ready ? ' on' : '')}>{p.ready ? 'ready' : '—'}</span>
+      <span className={'ready' + (p.ready ? ' on' : '')}>{p.ready ? 'ready' : 'waiting'}</span>
     </div>
   )
 }

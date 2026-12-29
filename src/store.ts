@@ -71,13 +71,13 @@ function handleEvent(ev: GameEvent) {
     case 'photo':
       if (ev.id === live.myId) { pushToast('Photograph secured', 'good'); flash(0.75); fxDuck(0.5) }
       break
-    case 'forge': if (ev.id === live.myId) { pushToast(`Forgery ready — ${ev.quality}% match`, 'good'); fxDuck(0.4) } break
+    case 'forge': if (ev.id === live.myId) { pushToast(`Forgery ready, ${ev.quality}% match`, 'good'); fxDuck(0.4) } break
     case 'swap':
       pushToast(`${nameOf(ev.id)} swapped a painting`, 'warn')
       if (ev.id === live.myId) shake(0.45)
       fxDuck(0.6)
       break
-    case 'bank': pushToast(`A painting is gone — ${ev.value} pts`, 'bad'); fxDuck(0.8); break
+    case 'bank': pushToast(`A painting is gone, ${ev.value} pts`, 'bad'); fxDuck(0.8); break
     case 'arrest':
       pushToast(`${nameOf(ev.target)} detained by security`, 'warn')
       if (ev.target === live.myId) { shake(1); pulse(1) } else shake(0.35)
