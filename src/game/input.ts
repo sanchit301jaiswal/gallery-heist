@@ -1,0 +1,77 @@
+export const input = {
+  keys: new Set<string>(),
+  yaw: 0,            // camera orbit angle
+  pitch: 0.34,
+  dist: 7.4,
+  locked: false,
+  ePressed: false,   // edge triggered, consumed by the scene
+  eHeld: false,
+  wheel: 0
+}
+
+const MOVE_KEYS = new Set(['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift'])
+
+export function initInput(el: HTMLElement) {
+  const kd = (e: KeyboardEvent) => {
+    const k = e.key.toLowerCase()
+    if (MOVE_KEYS.has(k) || k === 'e' || k === ' ') {
+      if (k === 'e' && !input.eHeld) input.ePressed = true
+      if (k === 'e') input.eHeld = true
+      input.keys.add(k)
+      if (k !== 'e') e.preventDefault()
+    }
+  }
+  const ku = (e: KeyboardEvent) => {
+    const k = e.key.toLowerCase()
+    input.keys.delete(k)
+    if (k === 'e') { input.eHeld = false; input.ePressed = false }
+  }
+  window.addEventListener('keydown', kd)
+  window.addEventListener('keyup', ku)
+  const blur = () => input.keys.clear()
+  window.addEventListener('blur', blur)
+
+  const mm = (e: MouseEvent) => {
+    if (!input.locked) return
+    input.yaw -= e.movementX * 0.0026
+    input.pitch = Math.max(-0.15, Math.min(0.9, input.pitch + e.movementY * 0.0018))
+  }
+  document.addEventListener('mousemove', mm)
+  document.addEventListener('pointerlockchange', () => {
+    input.locked = document.pointerLockElement === el
+  })
+  const wheel = (e: WheelEvent) => {
+    input.dist = Math.max(3.2, Math.min(11, input.dist + Math.sign(e.deltaY) * 0.5))
+  }
+  el.addEventListener('wheel', wheel, { passive: true })
+  const click = () => { if (!input.locked) el.requestPointerLock?.() }
+  el.addEventListener('click', click)
+
+  return () => {
+    window.removeEventListener('keydown', kd)
+    window.removeEventListener('keyup', ku)
+    window.removeEventListener('blur', blur)
+    document.removeEventListener('mousemove', mm)
+    el.removeEventListener('wheel', wheel)
+    el.removeEventListener('click', click)
+  }
+}
+
+export function axis() {
+  const k = input.keys
+  let f = 0, r = 0
+  if (k.has('w') || k.has('arrowup')) f += 1
+  if (k.has('s') || k.has('arrowdown')) f -= 1
+  if (k.has('d') || k.has('arrowright')) r += 1
+  if (k.has('a') || k.has('arrowleft')) r -= 1
+  const run = k.has('shift')
+  return { f, r, run }
+}
+
+export function forwardFromYaw(yaw: number) {
+  return { x: -Math.sin(yaw), z: -Math.cos(yaw) }
+}
+export function rightFromYaw(yaw: number) {
+  const f = forwardFromYaw(yaw)
+  return { x: -f.z, z: f.x }
+}

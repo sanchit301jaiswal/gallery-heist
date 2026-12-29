@@ -1,0 +1,83 @@
+import { getTransport } from './net'
+import type { Snapshot, PrivateState, GameEvent, JoinInfo } from './net/types'
+
+export const net = getTransport()
+
+export const live = {
+  snap: null as Snapshot | null,
+  priv: { photos: [], forgeries: {}, carrying: null } as PrivateState,
+  myId: '' as string,
+  code: '' as string,
+  status: 'connecting' as 'connecting' | 'connected' | 'disconnected',
+  error: '' as string,
+  transport: net.name
+}
+
+export const ui = { forgeOpen: false }
+
+export const toasts: { id: number; text: string; tone: string }[] = []
+let toastSeq = 0
+
+let version = 0
+const subs = new Set<() => void>()
+export function subscribe(fn: () => void) { subs.add(fn); return () => { subs.delete(fn) } }
+export function getVersion() { return version }
+function bump() { version++; subs.forEach(f => f()) }
+
+export function setForgeOpen(v: boolean) { ui.forgeOpen = v; bump() }
+
+export function pushToast(text: string, tone = 'info') {
+  const t = { id: ++toastSeq, text, tone }
+  toasts.push(t)
+  if (toasts.length > 4) toasts.shift()
+  bump()
+  setTimeout(() => {
+    const i = toasts.findIndex(x => x.id === t.id)
+    if (i >= 0) { toasts.splice(i, 1); bump() }
+  }, 3600)
+}
+
+export function clearError() { live.error = ''; bump() }
+
+// debug hook for automated tests
+if (typeof window !== 'undefined') (window as any).__ggh = live
+
+net.on((e) => {
+  if (e.kind === 'state') { live.snap = e.snap; bump() }
+  else if (e.kind === 'me') { live.priv = e.priv; bump() }
+  else if (e.kind === 'status') { live.status = e.status; bump() }
+  else if (e.kind === 'err') { live.error = e.message; bump() }
+  else if (e.kind === 'joined') {
+    const info: JoinInfo = e.info
+    live.myId = info.id
+    live.code = info.code
+    try { sessionStorage.setItem('ggh_seat', JSON.stringify({ code: info.code, id: info.id })) } catch {}
+    bump()
+  } else if (e.kind === 'events') {
+    for (const ev of e.events) handleEvent(ev)
+    bump()
+  }
+})
+
+function nameOf(id?: string) {
+  const p = live.snap?.players.find(x => x.id === id)
+  return p ? p.name : 'Someone'
+}
+
+function handleEvent(ev: GameEvent) {
+  switch (ev.type) {
+    case 'photo': if (ev.id === live.myId) pushToast('Photograph secured', 'good'); break
+    case 'forge': if (ev.id === live.myId) pushToast(`Forgery ready — ${ev.quality}% match`, 'good'); break
+    case 'swap': pushToast(`${nameOf(ev.id)} swapped a painting`, 'warn'); break
+    case 'bank': pushToast(`A painting is gone — ${ev.value} pts`, 'bad'); break
+    case 'arrest': pushToast(`${nameOf(ev.target)} detained by security`, 'warn'); break
+    case 'arrest-fail': if (ev.id === live.myId) pushToast('Not enough evidence', 'info'); break
+    case 'inspect': if (ev.id === live.myId) pushToast(ev.fake ? 'Forgery confirmed' : 'Authentic work', ev.fake ? 'good' : 'info'); break
+    case 'restore': pushToast('Original rehung by security', 'good'); break
+    case 'end': pushToast(ev.winner === 'thieves' ? 'The thieves got away with it' : 'Security held the gallery', 'info'); break
+  }
+}
+
+export function myPlayer() {
+  return live.snap?.players.find(p => p.id === live.myId) || null
+}

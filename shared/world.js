@@ -1,0 +1,191 @@
+// Shared world definition: layout, colliders, paintings, spawns.
+// Imported by both the authoritative server (node) and the client (vite).
+
+export const WORLD = {
+  ceiling: 7,
+  minX: -27.4, maxX: 27.4, minZ: -27.4, maxZ: 27.4,
+  atrium: 9,          // atrium interior half-size
+  gallery: 27         // outer half-size of the cross
+}
+
+export const PLAYER_RADIUS = 0.42
+export const WALK_SPEED = 3.1
+export const RUN_SPEED = 5.5
+export const INTERACT_RANGE = 2.6
+
+export const ROOMS = [
+  { id: 'atrium', name: 'Grand Atrium', rect: [-9, -9, 9, 9] },
+  { id: 'north', name: 'North Gallery', sub: 'The Old Masters', rect: [-9, -27, 9, -9] },
+  { id: 'south', name: 'South Gallery', sub: 'Modern Works', rect: [-9, 9, 9, 27] },
+  { id: 'east', name: 'East Gallery', sub: 'Sculpture Court', rect: [9, -9, 27, 9] },
+  { id: 'west', name: 'West Gallery', sub: 'Antiquities', rect: [-27, -9, -9, 9] }
+]
+
+const T = 0.6
+const H = 7
+
+// Wall boxes: centre on the boundary lines, 0.6 thick, 7 tall.
+function wall(cx, cz, w, d) {
+  return { minX: cx - w / 2, maxX: cx + w / 2, minZ: cz - d / 2, maxZ: cz + d / 2, h: H }
+}
+
+export const WALLS = [
+  // atrium / gallery dividers with 6m doorways
+  wall(-6, -9, 6, T), wall(6, -9, 6, T),
+  wall(-6, 9, 6, T), wall(6, 9, 6, T),
+  wall(9, -6, T, 6), wall(9, 6, T, 6),
+  wall(-9, -6, T, 6), wall(-9, 6, T, 6),
+  // north gallery shell
+  wall(0, -27, 18.6, T), wall(-9, -18, T, 18.6), wall(9, -18, T, 18.6),
+  // south gallery shell
+  wall(0, 27, 18.6, T), wall(-9, 18, T, 18.6), wall(9, 18, T, 18.6),
+  // east gallery shell
+  wall(27, 0, T, 18.6), wall(18, -9, 18.6, T), wall(18, 9, 18.6, T),
+  // west gallery shell
+  wall(-27, 0, T, 18.6), wall(-18, -9, 18.6, T), wall(-18, 9, 18.6, T)
+]
+
+export const CEILINGS = [
+  { rect: [-9, -27, 9, -9] }, { rect: [-9, 9, 9, 27] },
+  { rect: [9, -9, 27, 9] }, { rect: [-27, -9, -9, 9] }
+]
+
+// --- paintings -------------------------------------------------------------
+let pid = 0
+function P(gallery, pos, rotY, w, h, title, artist, value, seed) {
+  return { id: 'p' + (++pid), gallery, pos, rotY, size: [w, h], title, artist, value, seed }
+}
+
+const N = -26.62, S = 26.62, E = 26.62, W = -26.62
+const NY = 2.9
+
+export const PAINTINGS = [
+  // North gallery - north wall + side walls
+  P('north', [-6.2, NY, N], 0, 2.4, 1.7, 'The Amber Hour', 'L. Moreau', 120, 11),
+  P('north', [-1.8, NY, N], 0, 1.5, 1.9, 'Study in Ochre', 'L. Moreau', 85, 12),
+  P('north', [1.8, NY, N], 0, 2.8, 1.6, 'Procession at Dusk', 'A. Vintner', 140, 13),
+  P('north', [6.2, NY, N], 0, 1.7, 1.7, 'Quiet Interior', 'A. Vintner', 95, 14),
+  P('north', [-8.56, NY, -20], Math.PI / 2, 1.9, 1.4, 'Cypress and Field', 'M. Okonkwo', 90, 15),
+  P('north', [8.56, NY, -20], -Math.PI / 2, 1.9, 1.4, 'Two Sisters', 'M. Okonkwo', 110, 16),
+
+  // South gallery
+  P('south', [-6.2, NY, S], Math.PI, 2.6, 1.7, 'Harbour Lights', 'R. Delacroix', 130, 21),
+  P('south', [-1.8, NY, S], Math.PI, 1.6, 1.9, 'Blue Room', 'R. Delacroix', 88, 22),
+  P('south', [1.8, NY, S], Math.PI, 2.2, 1.6, 'The Rehearsal', 'J. Sorensen', 105, 23),
+  P('south', [6.2, NY, S], Math.PI, 1.8, 1.8, 'Woman with Kite', 'J. Sorensen', 118, 24),
+  P('south', [-8.56, NY, 20], Math.PI / 2, 1.8, 1.4, 'Still Life, Pears', 'H. Ito', 76, 25),
+  P('south', [8.56, NY, 20], -Math.PI / 2, 1.8, 1.4, 'Winter Garden', 'H. Ito', 96, 26),
+
+  // East gallery
+  P('east', [E, NY, -5], -Math.PI / 2, 2.2, 1.7, 'Golden Section', 'P. Nkemelu', 125, 31),
+  P('east', [E, NY, 0], -Math.PI / 2, 2.6, 1.9, 'The Cartographer', 'P. Nkemelu', 145, 32),
+  P('east', [E, NY, 5], -Math.PI / 2, 2.0, 1.6, 'Red Verandah', 'C. Beaumont', 100, 33),
+  P('east', [18, NY, -8.56], 0, 1.7, 1.5, 'Morning Ferry', 'C. Beaumont', 82, 34),
+  P('east', [18, NY, 8.56], Math.PI, 1.7, 1.5, 'Terrace at Noon', 'S. Rahimi', 92, 35),
+
+  // West gallery
+  P('west', [W, NY, -5], Math.PI / 2, 2.4, 1.7, 'Antique Fragment', 'S. Rahimi', 135, 41),
+  P('west', [W, NY, 0], Math.PI / 2, 2.7, 1.9, 'The Long Gallery', 'D. Ashworth', 150, 42),
+  P('west', [W, NY, 5], Math.PI / 2, 2.0, 1.6, 'Marble and Shadow', 'D. Ashworth', 108, 43),
+  P('west', [-18, NY, -8.56], 0, 1.6, 1.4, 'Vessel Study', 'T. Lindqvist', 70, 44),
+  P('west', [-18, NY, 8.56], Math.PI, 1.6, 1.4, 'Folded Cloth', 'T. Lindqvist', 78, 45)
+]
+
+export const TOTAL_VALUE = PAINTINGS.reduce((a, p) => a + p.value, 0)
+
+// --- forgery benches -------------------------------------------------------
+export const BENCHES = [
+  { id: 'b1', pos: [-6.6, -11.4], rotY: 0, name: 'Conservation Table' },
+  { id: 'b2', pos: [6.6, 11.4], rotY: Math.PI, name: 'Conservation Table' },
+  { id: 'b3', pos: [24.2, 6.6], rotY: -Math.PI / 2, name: 'Conservation Table' },
+  { id: 'b4', pos: [-24.2, -6.6], rotY: Math.PI / 2, name: 'Conservation Table' }
+]
+
+// --- props (collidable) ----------------------------------------------------
+export const PEDESTALS = [
+  { id: 's1', pos: [0, 0], size: [2.2, 2.2], kind: 'grand' },
+  { id: 's2', pos: [-6.2, -6.2], size: [1.1, 1.1], kind: 'bust' },
+  { id: 's3', pos: [6.2, -6.2], size: [1.1, 1.1], kind: 'bust' },
+  { id: 's4', pos: [-6.2, 6.2], size: [1.1, 1.1], kind: 'bust' },
+  { id: 's5', pos: [6.2, 6.2], size: [1.1, 1.1], kind: 'bust' },
+  { id: 's6', pos: [-16, -4.5], size: [1.0, 1.0], kind: 'bust' },
+  { id: 's7', pos: [16, 4.5], size: [1.0, 1.0], kind: 'bust' },
+  { id: 's8', pos: [-4.5, -16], size: [1.0, 1.0], kind: 'bust' },
+  { id: 's9', pos: [4.5, 16], size: [1.0, 1.0], kind: 'bust' }
+]
+
+export const BENCH_COLLIDER = [1.9, 1.1]
+
+function box(cx, cz, w, d) {
+  return { minX: cx - w / 2, maxX: cx + w / 2, minZ: cz - d / 2, maxZ: cz + d / 2, h: 1 }
+}
+
+export const COLLIDERS = [
+  ...WALLS.map(w => ({ minX: w.minX, maxX: w.maxX, minZ: w.minZ, maxZ: w.maxZ, h: w.h })),
+  ...PEDESTALS.map(p => box(p.pos[0], p.pos[1], p.size[0], p.size[1])),
+  ...BENCHES.map(b => box(b.pos[0], b.pos[1], BENCH_COLLIDER[0], BENCH_COLLIDER[1]))
+]
+
+// --- spawns ----------------------------------------------------------------
+export const SPAWNS = {
+  thief: [[-2.4, 13.5], [2.4, 13.5], [-6.4, 14.6], [6.4, 14.6]],
+  security: [[-2.4, -13.5], [2.4, -13.5], [-6.4, -14.6], [6.4, -14.6]],
+  spectator: [[0, 0]]
+}
+
+export const ESCAPE = { x: 0, z: 23.4, r: 3.6 }
+
+export const GALLERY_OF = (x, z) => {
+  if (z < -9 && Math.abs(x) < 9) return 'north'
+  if (z > 9 && Math.abs(x) < 9) return 'south'
+  if (x > 9 && Math.abs(z) < 9) return 'east'
+  if (x < -9 && Math.abs(z) < 9) return 'west'
+  if (Math.abs(x) < 9 && Math.abs(z) < 9) return 'atrium'
+  return 'north'
+}
+
+// --- collision -------------------------------------------------------------
+// Push a circle out of every box it overlaps. Two passes handles corners.
+export function resolveCollision(x, z, r) {
+  for (let pass = 0; pass < 2; pass++) {
+    for (let i = 0; i < COLLIDERS.length; i++) {
+      const b = COLLIDERS[i]
+      const cx = Math.max(b.minX, Math.min(x, b.maxX))
+      const cz = Math.max(b.minZ, Math.min(z, b.maxZ))
+      let dx = x - cx, dz = z - cz
+      let d2 = dx * dx + dz * dz
+      if (d2 > r * r) continue
+      if (d2 > 1e-8) {
+        const d = Math.sqrt(d2)
+        x = cx + (dx / d) * r
+        z = cz + (dz / d) * r
+      } else {
+        // centre inside the box: push out along the shallowest axis
+        const l = x - b.minX, rr = b.maxX - x, t = z - b.minZ, bb = b.maxZ - z
+        const m = Math.min(l, rr, t, bb)
+        if (m === l) x = b.minX - r
+        else if (m === rr) x = b.maxX + r
+        else if (m === t) z = b.minZ - r
+        else z = b.maxZ + r
+      }
+    }
+  }
+  return { x, z }
+}
+
+export function clampWorld(x, z) {
+  return {
+    x: Math.max(WORLD.minX + 1, Math.min(WORLD.maxX - 1, x)),
+    z: Math.max(WORLD.minZ + 1, Math.min(WORLD.maxZ - 1, z))
+  }
+}
+
+export function moveTo(x, z, dx, dz, r = PLAYER_RADIUS) {
+  const nx = Math.max(-28, Math.min(28, x + dx))
+  const nz = Math.max(-28, Math.min(28, z + dz))
+  return resolveCollision(nx, nz, r)
+}
+
+export function dist(ax, az, bx, bz) {
+  return Math.hypot(ax - bx, az - bz)
+}
