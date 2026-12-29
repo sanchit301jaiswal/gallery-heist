@@ -19,7 +19,11 @@ export const live = {
   transport: net.name
 }
 
-export const ui = { forgeOpen: false, cutOpen: false, cutPainting: null as string | null }
+export const ui = {
+  forgeOpen: false, cutOpen: false, cutPainting: null as string | null,
+  // which cell board the player has dismissed with ESC EXIT (0 = none)
+  cellClosedAt: 0
+}
 
 export const toasts: { id: number; text: string; tone: string }[] = []
 let toastSeq = 0
@@ -31,6 +35,14 @@ export function getVersion() { return version }
 function bump() { version++; subs.forEach(f => f()) }
 
 export function setForgeOpen(v: boolean) { ui.forgeOpen = v; bump() }
+
+/** ESC EXIT: back to the cell view, with the board still there to come back to */
+export function closeCell() {
+  const me = myPlayer()
+  ui.cellClosedAt = me?.cell?.at || Date.now()
+  bump()
+}
+export function openCell() { ui.cellClosedAt = 0; bump() }
 export function setCutOpen(v: boolean, painting: string | null = null) {
   ui.cutOpen = v
   ui.cutPainting = v ? painting : null
@@ -64,6 +76,8 @@ if (typeof window !== 'undefined') {
   ;(window as any).__net = net
   g.setForgeOpen = setForgeOpen
   g.setCutOpen = setCutOpen
+  g.closeCell = closeCell
+  g.openCell = openCell
 }
 
 net.on((e) => {
@@ -136,6 +150,14 @@ function handleEvent(ev: GameEvent) {
       }
       break
     case 'restore': pushToast('Original rehung by security', 'good'); break
+    case 'lockup':
+      if (ev.target === live.myId) { pushToast('Locked in the cell: finish the picture', 'bad'); shake(0.6) }
+      else pushToast(`${nameOf(ev.target)} is locked in the cell`, 'warn')
+      break
+    case 'cell-escape':
+      if (ev.id === live.myId) { pushToast(`You worked the lock loose in ${ev.moves} moves`, 'good'); flash(0.5) }
+      else pushToast(`${nameOf(ev.id)} picked the cell lock`, 'warn')
+      break
     case 'end':
       pushToast(ev.winner === 'thieves' ? 'The thieves got away with it' : 'Security held the gallery', 'info')
       sfx[ev.winner === 'thieves' ? 'fail' : 'success']()

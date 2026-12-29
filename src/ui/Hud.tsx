@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { live, toasts, net } from '../store'
+import { live, toasts, net, openCell } from '../store'
 import { interaction, aim } from '../game/interact'
 import { fx } from '../game/fx'
 // @ts-ignore
@@ -51,6 +51,7 @@ export function Hud() {
             </div>
           )}
           {me.detained > 0 && <div className="detained">Detained · {me.detained.toFixed(0)}s</div>}
+          {me.cell && <button className="btn tiny cellback" onClick={openCell}>Work the lock</button>}
         </div>
 
         <div className="objectives">

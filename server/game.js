@@ -21,6 +21,16 @@ const WRONG_ARREST_LIMIT = 3
 
 const DETAIN_TIME = 25
 
+// The cell escape puzzle. The reference game locks a caught thief in a barred
+// cell with a sliding-tile picture on the wall: click the pieces to slide them
+// and finish the picture, and the cell opens. Same board here: 4x4, fifteen
+// tiles and one empty slot.
+const CELL_GRID = 4
+const CELL_TILES = CELL_GRID * CELL_GRID
+const CELL_BLANK = CELL_TILES - 1
+const CELL_SLIDES = 40        // legal slides from the solved board, so it is always solvable
+const CELL_TIME = 75          // the cell clock: the fallback release if nobody touches the puzzle
+
 const JUMP_TIME = 0.55
 
 export class Room {
@@ -94,7 +104,7 @@ export class Room {
       ix: 0, iz: 0, run: false, moving: false,
       exposedAt: 0, lastAction: 0, photos: [], forgeries: {}, cut: {},
       wrongArrests: 0, arrestsLeft: WRONG_ARREST_LIMIT, chargeAt: 0, carryingPlayer: null,
-      carrying: null, detained: 0,
+      carrying: null, detained: 0, cell: null,
       // blend verbs + the behaviour a guard can actually see
       posture: 'stand', stroll: false, jumpT: 0, seat: null, flowDot: 1, againstFlow: false,
       stats: { banked: 0, value: 0, arrests: 0, found: 0, restored: 0, photos: 0, forgeriesMade: 0 }
@@ -169,7 +179,7 @@ export class Room {
     for (const [pid] of this.paintings) this.paintings.set(pid, { id: pid, state: 'original', exposed: false, fakeQuality: 0 })
     this.loose = []
     for (const p of this.players.values()) {
-      p.exposedAt = 0; p.photos = []; p.forgeries = {}; p.cut = {}; p.carrying = null; p.detained = 0
+      p.exposedAt = 0; p.photos = []; p.forgeries = {}; p.cut = {}; p.carrying = null; p.detained = 0; p.cell = null
       p.wrongArrests = 0; p.arrestsLeft = WRONG_ARREST_LIMIT; p.carryingPlayer = null
       p.stats = { banked: 0, value: 0, arrests: 0, found: 0, restored: 0, photos: 0, forgeriesMade: 0 }
       const spawns = SPAWNS[p.team] || SPAWNS.thief
@@ -266,6 +276,9 @@ export class Room {
   act(id, msg) {
     const p = this.players.get(id)
     if (!p || this.state !== 'playing') return { error: 'Match is not running' }
+    // the cell puzzle is the one thing a jailed thief can do: a tile slide is
+    // not a match action, so it is answered before the detained guard below
+    if (msg.kind === 'cell') return this.cellMove(p, msg)
     if (p.detained > 0) return { error: 'You are being detained' }
     const now = Date.now()
     if (now - p.lastAction < 350) return { error: 'Slow down' }
@@ -431,10 +444,12 @@ export class Room {
       const carried = p.carryingPlayer ? this.players.get(p.carryingPlayer) : null
       if (!carried) return { error: 'You are not carrying anyone' }
       if (dist(p.x, p.z, CELL.x, CELL.z) > CELL.r) return { error: 'Get them to the cell first' }
-      carried.detained = DETAIN_TIME
+      carried.detained = CELL_TIME
       carried.carriedBy = null
       p.carryingPlayer = null
       carried.x = CELL.x; carried.z = CELL.z
+      carried.ix = 0; carried.iz = 0
+      carried.cell = this.newCellPuzzle(carried)   // the puzzle on the cell wall
       p.stats.arrests++
       this.pushEvent({ type: 'lockup', id: p.id, target: carried.id, x: CELL.x, z: CELL.z })
       p.lastAction = now
@@ -452,6 +467,7 @@ export class Room {
         mate.carriedBy = null
       }
       mate.detained = 0
+      mate.cell = null            // a charge frees them outright: no board to come back to
       mate.ix = 0; mate.iz = 0
       p.chargeAt = now
       p.lastAction = now
@@ -473,17 +489,81 @@ export class Room {
     }
   }
 
-  detain(target, officer) {
-    if (target.carrying) {
-      const paint = this.paintings.get(target.carrying)
-      if (paint) { paint.state = 'original'; paint.exposed = false }
-      target.carrying = null
+  // --- the cell escape puzzle ----------------------------------------------
+  /**
+   * The board is scrambled by sliding real pieces around from the solved
+   * picture, so every board it hands out is solvable by construction - no
+   * parity check, no chance of a dead board. Tiles are 0..14; CELL_BLANK is
+   * the empty slot.
+   */
+  scrambleCell(slides = CELL_SLIDES) {
+    const tiles = Array.from({ length: CELL_TILES }, (_, i) => i)
+    let blank = CELL_BLANK
+    let last = -1
+    for (let s = 0; s < slides; s++) {
+      const options = this.cellNeighbours(blank).filter(i => i !== last)
+      const pick = options[Math.floor(Math.random() * options.length)]
+      tiles[blank] = tiles[pick]
+      tiles[pick] = CELL_BLANK
+      last = blank
+      blank = pick
     }
-    target.detained = DETAIN_TIME
-    target.ix = 0; target.iz = 0
-    this.scores.security += 10
-    officer.stats.arrests++
-    this.pushEvent({ type: 'arrest', id: officer.id, target: target.id, x: target.x, z: target.z })
+    // a scramble that lands back on the picture is not a puzzle
+    if (this.cellSolved(tiles)) return this.scrambleCell(slides)
+    return { tiles, blank }
+  }
+
+  cellNeighbours(i) {
+    const row = Math.floor(i / CELL_GRID), col = i % CELL_GRID
+    const out = []
+    if (row > 0) out.push(i - CELL_GRID)
+    if (row < CELL_GRID - 1) out.push(i + CELL_GRID)
+    if (col > 0) out.push(i - 1)
+    if (col < CELL_GRID - 1) out.push(i + 1)
+    return out
+  }
+
+  cellSolved(tiles) {
+    for (let i = 0; i < CELL_TILES; i++) if (tiles[i] !== i) return false
+    return true
+  }
+
+  newCellPuzzle(p) {
+    // the picture on the wall is the work they were caught with, or their own
+    const art = PAINTINGS.find(x => x.id === p.carrying) ||
+      PAINTINGS[(p.colorIndex || 0) % PAINTINGS.length]
+    const { tiles, blank } = this.scrambleCell()
+    return { tiles, blank, moves: 0, seed: art.seed, at: Date.now() }
+  }
+
+  /** one tile slide: legal only next to the empty slot, and only while jailed */
+  cellMove(p, msg) {
+    const cell = p.cell
+    if (!cell || p.detained <= 0) return { error: 'You are not in the cell' }
+    const idx = Number(msg.index)
+    if (!Number.isInteger(idx) || idx < 0 || idx >= CELL_TILES) return { error: 'No such piece' }
+    if (!this.cellNeighbours(cell.blank).includes(idx)) return { error: 'That piece cannot slide' }
+    cell.tiles[cell.blank] = cell.tiles[idx]
+    cell.tiles[idx] = CELL_BLANK
+    cell.blank = idx
+    cell.moves++
+    if (this.cellSolved(cell.tiles)) {
+      this.escapeCell(p, cell.moves)
+      return { ok: true, solved: true, moves: cell.moves }
+    }
+    return { ok: true, solved: false, moves: cell.moves }
+  }
+
+  /** the picture is finished: the cell opens and they are back in the gallery */
+  escapeCell(p, moves) {
+    p.cell = null
+    p.detained = 0
+    p.carriedBy = null
+    p.ix = 0; p.iz = 0
+    const spawns = SPAWNS[p.team] || SPAWNS.thief
+    const s = spawns[Math.floor(Math.random() * spawns.length)]
+    p.x = s[0]; p.z = s[1]
+    this.pushEvent({ type: 'cell-escape', id: p.id, moves, x: p.x, z: p.z })
   }
 
   // --- simulation ----------------------------------------------------------
@@ -497,6 +577,8 @@ export class Room {
       if (p.detained > 0) {
         p.detained = Math.max(0, p.detained - dt)
         if (p.detained === 0) {
+          p.cell = null           // the clock ran out: the board is spent
+          p.carriedBy = null
           const s = SPAWNS[p.team][Math.floor(Math.random() * SPAWNS[p.team].length)]
           p.x = s[0]; p.z = s[1]
         }
@@ -598,6 +680,8 @@ export class Room {
   end(winner) {
     this.winner = winner
     this.state = 'ended'
+    // the round is over: the cell empties, so no board survives into the results
+    for (const p of this.players.values()) p.cell = null
     this.pushEvent({ type: 'end', winner })
   }
 
@@ -622,6 +706,10 @@ export class Room {
         wrongArrests: p.wrongArrests || 0, arrestsLeft: p.arrestsLeft ?? WRONG_ARREST_LIMIT,
         carryingPlayer: p.carryingPlayer || null, carriedBy: p.carriedBy || null,
         carrying: p.carrying, detained: Math.round(p.detained * 10) / 10,
+        cell: p.cell ? {
+          tiles: p.cell.tiles.slice(), blank: p.cell.blank,
+          moves: p.cell.moves, seed: p.cell.seed, at: p.cell.at
+        } : null,
         posture: p.posture || 'stand',
         jump: p.jumpT > 0 ? 1 - p.jumpT / JUMP_TIME : 0,
         tell: {

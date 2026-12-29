@@ -27,6 +27,8 @@ export interface PlayerView {
   carriedBy: string | null
   carrying: string | null
   detained: number
+  /** the cell escape puzzle, when security has locked this player up */
+  cell: CellView | null
   photos: number
   forgeries: number
   /** what the body is doing; the server owns it, the client renders it */
@@ -39,6 +41,18 @@ export interface PlayerView {
     banked: number; value: number; arrests: number
     found: number; restored: number; photos: number; forgeriesMade: number
   }
+}
+
+/** The cell wall puzzle: a 4x4 picture board with one empty slot. */
+export interface CellView {
+  /** slot i shows tile tiles[i]; tile 15 is the empty slot */
+  tiles: number[]
+  blank: number
+  moves: number
+  /** which painting is on the wall (its art seed) */
+  seed: number
+  /** when this board was handed out; the client keys "closed" on it */
+  at: number
 }
 
 export interface PlayerTell {
@@ -104,6 +118,7 @@ export type GameEvent = {
   painting?: string
   value?: number
   quality?: number
+  moves?: number
   fake?: boolean
   winner?: string
   [k: string]: unknown

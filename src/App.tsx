@@ -8,6 +8,7 @@ import { Hud } from './ui/Hud'
 import { Results } from './ui/Results'
 import { ForgeScreen } from './ui/ForgeScreen'
 import { CutOverlay } from './ui/Cut'
+import { CellPuzzle } from './ui/CellPuzzle'
 import { loadQuality, type QualityName } from './game/quality'
 import { initAudio, setAudioEnabled } from './game/audio'
 
@@ -43,6 +44,10 @@ export default function App() {
   const sig = useMemo(() => (snap ? snap.paintings.map(p => p.id + p.state + (p.exposed ? 1 : 0)).join(',') : ''), [snap])
 
   const phase = !snap || snap.state === 'empty' ? 'menu' : snap.state
+  // the cell puzzle opens itself when security locks you up, and ESC EXIT puts
+  // it away without losing the board
+  const cellOpen = phase === 'playing' && !!me?.cell && ui.cellClosedAt !== me.cell.at
+  const paused = ui.forgeOpen || ui.cutOpen || cellOpen
 
   return (
     <div className="app">
@@ -53,11 +58,12 @@ export default function App() {
       {(phase === 'playing' || phase === 'ended') && (
         <>
           <div className="stage">
-            <Scene quality={quality} myTeam={me?.team || null} paintings={snap?.paintings || []} paused={ui.forgeOpen || ui.cutOpen} />
+            <Scene quality={quality} myTeam={me?.team || null} paintings={snap?.paintings || []} paused={paused} />
           </div>
           <Hud />
           {ui.forgeOpen && <ForgeScreen />}
           {ui.cutOpen && <CutOverlay />}
+          {cellOpen && <CellPuzzle />}
           {phase === 'ended' && <Results />}
         </>
       )}
