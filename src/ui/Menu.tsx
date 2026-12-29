@@ -62,9 +62,10 @@ export function Menu({ quality, setQuality }: { quality: QualityName; setQuality
             />
           </label>
 
-          <button className="btn primary big" onClick={create} disabled={!ready || busy}>
+          <button className="btn primary big" onClick={create} disabled={busy}>
             {busy && !code ? 'Creating…' : 'Create a room'}
           </button>
+          {!ready && <div className="hint">Type a name above first - the button will tell you if it is missing.</div>}
 
           <div className="or"><span>or join with a code</span></div>
 
@@ -77,10 +78,11 @@ export function Menu({ quality, setQuality }: { quality: QualityName; setQuality
               onChange={e => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))}
               onKeyDown={e => { if (e.key === 'Enter') join() }}
             />
-            <button className="btn" onClick={join} disabled={!ready || code.length !== 6 || busy}>
+            <button className="btn" onClick={join} disabled={busy}>
               {busy ? 'Joining…' : 'Join'}
             </button>
           </div>
+          {code.length > 0 && code.length !== 6 && <div className="hint">Room codes are six characters.</div>}
 
           <div className="row settings">
             <div className="seg">
