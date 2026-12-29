@@ -256,7 +256,9 @@ export class Room {
 
   start(id) {
     if (id !== this.hostId) return { error: 'Only the host can start the match' }
-    if (this.players.size < 2) return { error: 'A heist needs at least two players' }
+    // One person may start. A room with one player is a walk-around: the
+    // museum, the crowd, the paintings, the verbs - but no verdict, because a
+    // win against nobody is not a win. Two or more is a heist, unchanged.
     this.dealRoles()
     this.resetRound()
     this.state = 'playing'
@@ -925,6 +927,7 @@ export class Room {
       // with the collection still on the walls.
       const delivered = this.scores.thieves || 0
       const thieves = [...this.players.values()].filter(p => p.team === 'thief')
+      if (this.players.size < 2) return          // solo never declares a winner
       if (delivered >= this.targetCount) this.end('thieves')
       else if (thieves.length > 0 && thieves.every(p => this.isJailed(p))) this.end('security')
       else if (this.timeLeft <= 0) this.end('security')

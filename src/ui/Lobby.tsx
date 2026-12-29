@@ -29,7 +29,7 @@ export function Lobby() {
         </div>
         <div className="lobby-title">
           <h2>The Great Gallery Heist</h2>
-          <p>{snap.players.length}/8 players · match length {Math.round(snap.duration / 60)} min · steal {snap.target} paintings</p>
+          <p>{snap.players.length}/8 players · one player is a walk-around · match length {Math.round(snap.duration / 60)} min · steal {snap.target} paintings</p>
         </div>
         <div className="lobby-status">
           {isHost ? <span className="badge host">You are the host</span> : <span className="badge">Waiting for the host</span>}
@@ -72,7 +72,6 @@ export function Lobby() {
               <button
                 className="btn primary big"
                 onClick={() => {
-                  if (snap.players.length < 2) { pushToast('A heist needs at least two players', 'warn'); return }
                   net.startMatch()
                 }}
               >Start the heist</button>
@@ -128,7 +127,7 @@ export function Lobby() {
       </div>
 
       <div className="lobby-hint">
-        Share the six-character code. Everyone who joins is dealt a side at random, then the host starts.
+        Share the six-character code. Everyone who joins is dealt a side at random, then the host starts. On your own you can start and walk the museum - a heist needs two.
         Six players or more is where it gets good. Two works too.
         {live.transport === 'peerjs' && (
           <span className="hostnote"> This build runs the match in the host's browser: if the host closes the tab, the match ends.</span>
