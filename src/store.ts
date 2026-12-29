@@ -57,6 +57,7 @@ if (typeof window !== 'undefined') {
   g.van = ESCAPE
   g.cell = CELL
   g.benches = BENCHES
+  ;(window as any).__net = net
 }
 
 net.on((e) => {
@@ -68,7 +69,21 @@ net.on((e) => {
     const info: JoinInfo = e.info
     live.myId = info.id
     live.code = info.code
-    try { sessionStorage.setItem('ggh_seat', JSON.stringify({ code: info.code, id: info.id })) } catch {}
+    live.error = ''
+    try {
+      const prev = JSON.parse(sessionStorage.getItem('ggh_seat') || '{}')
+      sessionStorage.setItem('ggh_seat', JSON.stringify({ ...prev, code: info.code, id: info.id }))
+    } catch {}
+    bump()
+  } else if (e.kind === 'lost') {
+    // the authority is gone: there is no game to show, so say so and go back
+    live.snap = null
+    live.myId = ''
+    live.code = ''
+    live.error = e.message
+    live.priv = { photos: [], forgeries: {}, carrying: null }
+    try { sessionStorage.removeItem('ggh_seat') } catch {}
+    pushToast(e.message, 'warn')
     bump()
   } else if (e.kind === 'events') {
     for (const ev of e.events) handleEvent(ev)

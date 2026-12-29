@@ -249,9 +249,9 @@ function buildRig(spec: ActorSpec): Rig {
   let rib = shadeHex(shirt, -0.12)
 
   if (outfit === 'uniform') {
-    shirt = v.shirt || '#c9ad7e'
-    trousers = v.trousers || '#2a2f3a'
-    belt = v.belt || '#33261c'
+    shirt = v.shirt || '#3d5482'
+    trousers = v.trousers || '#2b3854'
+    belt = v.belt || '#23262b'
     shoes = v.shoes || '#1b1b1b'
     rib = shadeHex(shirt, -0.16)
   } else if (outfit === 'jacket') {
@@ -654,8 +654,9 @@ function Body({ rig: r, setJoint }: { rig: Rig; setJoint: (k: string) => (o: THR
         <group ref={setJoint('spine')} position={[0, spineBase - r.crotchY, 0]}>
           <mesh geometry={torso} material={sweaterMat} position={[0, 0.579 - spineBase, 0]} castShadow receiveShadow />
           {r.outfit !== 'uniform' && <mesh geometry={hem} material={ribMat} position={[0, 0.435 - spineBase, 0]} castShadow />}
+          {r.outfit === 'uniform' && <mesh geometry={hem} material={mat(r.trousers, 0.85)} position={[0, 0.435 - spineBase, 0]} castShadow />}
           {r.hasBelt && (
-            <mesh geometry={beltGeo} material={beltMat} position={[0, 0.446 - spineBase, 0]} scale={[1, 1, 0.82]} castShadow />
+            <mesh geometry={beltGeo} material={beltMat} position={[0, 0.446 - spineBase, 0]} scale={[1, 1, r.outfit === 'uniform' ? 0.98 : 0.82]} castShadow />
           )}
           {r.hasBelt && (
             <mesh geometry={browGeo} material={goldMat} position={[0, 0.446 - spineBase, 0.103]} scale={[0.032, 0.024, 0.009]} />
@@ -678,10 +679,10 @@ function Body({ rig: r, setJoint }: { rig: Rig; setJoint: (k: string) => (o: THR
               <mesh
                 key={`ep${s}`}
                 geometry={browGeo}
-                material={mat(shadeHex(r.shirt, -0.16), 0.85)}
-                position={[s * 0.076, 0.7235 - spineBase, 0.002]}
-                rotation={[0, 0, -s * 0.36]}
-                scale={[0.058, 0.012, 0.034]}
+                material={mat(shadeHex(r.shirt, 0.07), 0.8)}
+                position={[s * 0.094, 0.7135 - spineBase, 0.0]}
+                rotation={[0, 0, -s * 0.52]}
+                scale={[0.062, 0.011, 0.030]}
                 castShadow
               />
             ))}
@@ -698,7 +699,7 @@ function Body({ rig: r, setJoint }: { rig: Rig; setJoint: (k: string) => (o: THR
             ))}
           <mesh
             geometry={collar}
-            material={mat(shadeHex(r.sweater, -0.10), 0.9)}
+            material={mat(shadeHex(r.sweater, r.outfit === 'uniform' ? 0.06 : -0.10), 0.9)}
             position={[0, 0.7395 - spineBase, 0]}
             rotation={[Math.PI / 2, 0, 0]}
             scale={[1, 0.72, 1]}
@@ -734,7 +735,7 @@ function Body({ rig: r, setJoint }: { rig: Rig; setJoint: (k: string) => (o: THR
 
               {r.hasHat && (
                 <group>
-                  <mesh geometry={hatBrim} material={hatMat} position={[0, 0.9805 - chin, 0.004]} castShadow />
+                  <mesh geometry={hatBrim} material={hatMat} position={[0, 0.9885 - chin, 0.004]} castShadow />
                   <mesh geometry={hatCrown} material={hatMat} position={[0, 1.0055 - chin, 0.004]} castShadow />
                   <mesh geometry={hatBand} material={hatBandMat} position={[0, 0.9945 - chin, 0.004]} />
                 </group>
@@ -870,7 +871,7 @@ function Body({ rig: r, setJoint }: { rig: Rig; setJoint: (k: string) => (o: THR
 export function policeSpec(seed = 3, height = 1.78): ActorSpec {
   return {
     role: 'security',
-    palette: { primary: '#c9ad7e' },
+    palette: { primary: '#3d5482' },
     seed,
     height,
     face: 'reference',

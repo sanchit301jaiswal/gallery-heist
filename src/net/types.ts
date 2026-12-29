@@ -125,6 +125,8 @@ export type TransportEvent =
   | { kind: 'events'; events: GameEvent[] }
   | { kind: 'err'; message: string }
   | { kind: 'status'; status: 'connecting' | 'connected' | 'disconnected' }
+  // the room is gone for good (the host closed the tab): back to the menu
+  | { kind: 'lost'; message: string }
 
 export interface Transport {
   readonly name: string

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { live, net, pushToast } from '../store'
 import { QUALITY, type QualityName, saveQuality } from '../game/quality'
 import { setAudioEnabled, sfx } from '../game/audio'
@@ -7,18 +7,30 @@ export function Menu({ quality, setQuality }: { quality: QualityName; setQuality
   const [name, setName] = useState(localStorage.getItem('ggh_name') || '')
   const [code, setCode] = useState('')
   const [sound, setSound] = useState(true)
-  const [joining, setJoining] = useState(false)
+  // one click, one connection: a second click while the first is still being
+  // answered would open a second peer and a second seat
+  const [pending, setPending] = useState(false)
+  useEffect(() => {
+    if (!pending) return
+    const t = setTimeout(() => setPending(false), 14000)
+    return () => clearTimeout(t)
+  }, [pending])
+  useEffect(() => { if (live.error) setPending(false) }, [live.error])
+  const busy = pending
 
   const ready = name.trim().length > 0
 
   function create() {
     if (!ready) { pushToast('Pick a name first', 'warn'); return }
+    if (busy) return
     localStorage.setItem('ggh_name', name.trim())
     sfx.click()
+    setPending(true)
     net.createRoom(name.trim())
   }
   function join() {
     if (!ready) { pushToast('Pick a name first', 'warn'); return }
+    if (busy) return
     if (code.trim().length !== 6) { pushToast('Room codes are six characters', 'warn'); return }
     localStorage.setItem('ggh_name', name.trim())
     sfx.click()
@@ -50,8 +62,8 @@ export function Menu({ quality, setQuality }: { quality: QualityName; setQuality
             />
           </label>
 
-          <button className="btn primary big" onClick={create} disabled={!ready}>
-            Create a room
+          <button className="btn primary big" onClick={create} disabled={!ready || busy}>
+            {busy && !code ? 'Creating…' : 'Create a room'}
           </button>
 
           <div className="or"><span>or join with a code</span></div>
@@ -65,7 +77,9 @@ export function Menu({ quality, setQuality }: { quality: QualityName; setQuality
               onChange={e => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))}
               onKeyDown={e => { if (e.key === 'Enter') join() }}
             />
-            <button className="btn" onClick={join} disabled={!ready || code.length !== 6}>Join</button>
+            <button className="btn" onClick={join} disabled={!ready || code.length !== 6 || busy}>
+              {busy ? 'Joining…' : 'Join'}
+            </button>
           </div>
 
           <div className="row settings">
@@ -97,7 +111,7 @@ export function Menu({ quality, setQuality }: { quality: QualityName; setQuality
             <span><b>Esc</b> release cursor</span>
           </div>
           <div className="status">
-            {live.status === 'connected' ? '● server online' : live.status === 'connecting' ? '○ connecting…' : '○ offline'}
+            {live.transport === 'peerjs' ? '● ready' : live.status === 'connected' ? '● server online' : live.status === 'connecting' ? '○ connecting…' : '○ offline'}
             <span className="dim"> · {live.transport}</span>
           </div>
         </div>
