@@ -154,6 +154,88 @@ export function plasterTexture(base = '#d9cbb4', seed = 5) {
   return t
 }
 
+/* ------------------------------------------------------------------- brick */
+export function brickTexture(base = '#b98b5e', seed = 7, size = 512) {
+  const key = `brick${base}${seed}`
+  if (cache.has(key)) return cache.get(key)!
+  const c = canvas(size, size)
+  const ctx = c.getContext('2d')!
+  const r = rng(seed)
+  ctx.fillStyle = '#8a6b4a'
+  ctx.fillRect(0, 0, size, size)
+  const rows = 10
+  const cols = 6
+  const bh = size / rows
+  const bw = size / cols
+  for (let row = 0; row < rows; row++) {
+    const off = (row % 2) * bw * 0.5
+    for (let col = -1; col <= cols; col++) {
+      const x = col * bw + off + 2
+      const y = row * bh + 2
+      const shade = 0.82 + r() * 0.34
+      const col2 = new THREE.Color(base).multiplyScalar(shade)
+      ctx.fillStyle = `#${col2.getHexString()}`
+      ctx.fillRect(x, y, bw - 4, bh - 4)
+      ctx.fillStyle = 'rgba(255,236,205,0.10)'
+      ctx.fillRect(x, y, bw - 4, 2)
+      ctx.fillStyle = 'rgba(60,38,22,0.16)'
+      ctx.fillRect(x, y + bh - 6, bw - 4, 2)
+    }
+  }
+  for (let i = 0; i < 3000; i++) {
+    ctx.fillStyle = r() > 0.5 ? 'rgba(255,240,215,0.05)' : 'rgba(70,45,25,0.06)'
+    ctx.fillRect(r() * size, r() * size, 1 + r() * 2, 1 + r() * 2)
+  }
+  const t = finish(c, 1)
+  cache.set(key, t)
+  return t
+}
+
+/* ------------------------------------------------------- patterned terrazzo */
+export function terrazzoTexture(seed = 11, size = 512) {
+  const key = `terrazzo${seed}`
+  if (cache.has(key)) return cache.get(key)!
+  const c = canvas(size, size)
+  const ctx = c.getContext('2d')!
+  const r = rng(seed)
+  ctx.fillStyle = '#d8cbb2'
+  ctx.fillRect(0, 0, size, size)
+  const cells = 8
+  const cs = size / cells
+  const tones = ['#d9ccb3', '#cbb99c', '#c2ac8c', '#e0d4bd', '#b9a488', '#cfc0a4']
+  for (let y = 0; y < cells; y++) {
+    for (let x = 0; x < cells; x++) {
+      ctx.fillStyle = tones[Math.floor(r() * tones.length)]
+      ctx.fillRect(x * cs + 1, y * cs + 1, cs - 2, cs - 2)
+      if (r() > 0.55) {
+        ctx.fillStyle = 'rgba(140,100,70,0.18)'
+        ctx.beginPath()
+        ctx.arc(x * cs + cs / 2, y * cs + cs / 2, cs * 0.22, 0, Math.PI * 2)
+        ctx.fill()
+      }
+    }
+  }
+  ctx.strokeStyle = 'rgba(90,70,50,0.35)'
+  ctx.lineWidth = 1.5
+  for (let i = 0; i <= cells; i++) {
+    ctx.beginPath(); ctx.moveTo(i * cs, 0); ctx.lineTo(i * cs, size); ctx.stroke()
+    ctx.beginPath(); ctx.moveTo(0, i * cs); ctx.lineTo(size, i * cs); ctx.stroke()
+  }
+  ctx.strokeStyle = '#a8834f'
+  ctx.lineWidth = 10
+  ctx.strokeRect(5, 5, size - 10, size - 10)
+  ctx.strokeStyle = '#8d6a3f'
+  ctx.lineWidth = 3
+  ctx.strokeRect(22, 22, size - 44, size - 44)
+  for (let i = 0; i < 2000; i++) {
+    ctx.fillStyle = r() > 0.5 ? 'rgba(255,250,235,0.06)' : 'rgba(80,60,40,0.05)'
+    ctx.fillRect(r() * size, r() * size, 1 + r() * 2, 1 + r() * 2)
+  }
+  const t = finish(c, 1)
+  cache.set(key, t)
+  return t
+}
+
 /* ------------------------------------------------------------------ carpet */
 export function carpetTexture(base = '#5c1f24', seed = 9) {
   const key = `carpet${base}${seed}`

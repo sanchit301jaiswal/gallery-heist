@@ -5,7 +5,8 @@ import { useFrame } from '@react-three/fiber'
 import { WALLS, ROOMS, PAINTINGS, BENCHES, PEDESTALS, ESCAPE } from '../../shared/world.js'
 import {
   marbleTexture, woodTexture, plasterTexture, carpetTexture,
-  ceilingTexture, artTexture, plaqueTexture, contactShadowTexture
+  ceilingTexture, artTexture, plaqueTexture, contactShadowTexture,
+  brickTexture, terrazzoTexture
 } from './textures'
 import type { Quality } from './quality'
 
@@ -16,12 +17,12 @@ function useMats(q: Quality) {
     const goldDark = new THREE.MeshStandardMaterial({ color: '#c2ab72', metalness: 0.95, roughness: 0.4, envMapIntensity: 1.2 })
     const bronze = new THREE.MeshStandardMaterial({ color: '#8a6a3c', metalness: 0.95, roughness: 0.35, envMapIntensity: 1.2 })
     const wall = new THREE.MeshStandardMaterial({
-      map: plasterTexture('#f0e7d4'), roughness: 0.9, metalness: 0.0, envMapIntensity: 0.3
+      map: (() => { const t = brickTexture('#b98b5e', 7).clone(); t.needsUpdate = true; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(3, 3); return t })(), roughness: 0.92, metalness: 0.0, envMapIntensity: 0.25
     })
-    const trim = new THREE.MeshStandardMaterial({ color: '#fbf5e8', roughness: 0.55, metalness: 0.04 })
-    const wood = new THREE.MeshStandardMaterial({ color: '#e6dcc6', roughness: 0.6, metalness: 0.05, envMapIntensity: 0.4 })
+    const trim = new THREE.MeshStandardMaterial({ color: '#cdae83', roughness: 0.72, metalness: 0.04, envMapIntensity: 0.3 })
+    const wood = new THREE.MeshStandardMaterial({ color: '#a97a4c', roughness: 0.68, metalness: 0.05, envMapIntensity: 0.35 })
     const woodDark = new THREE.MeshStandardMaterial({ map: woodTexture('#33200f'), roughness: 0.55, metalness: 0.1 })
-    const marbleLight = new THREE.MeshStandardMaterial({ map: marbleTexture('#f7f2e7', '#d3c9b6', 3), roughness: 0.16, metalness: 0.05, envMapIntensity: 1.0 })
+    const marbleLight = new THREE.MeshStandardMaterial({ map: marbleTexture('#e8dcc4', '#bda882', 3), roughness: 0.35, metalness: 0.04, envMapIntensity: 0.7 })
     const marbleWhite = new THREE.MeshStandardMaterial({ color: '#f6f0e4', roughness: 0.3, metalness: 0.02, envMapIntensity: 0.7 })
     const ceiling = new THREE.MeshStandardMaterial({ map: ceilingTexture(4), roughness: 0.9, metalness: 0.0 })
     const dark = new THREE.MeshStandardMaterial({ color: '#14100c', roughness: 0.95 })
@@ -80,8 +81,8 @@ function FloorPiece({ rect, base }: { rect: number[], base: THREE.Texture }) {
     const t = base.clone()
     t.needsUpdate = true
     t.wrapS = t.wrapT = THREE.RepeatWrapping
-    t.repeat.set(w / 2.4, d / 2.4)
-    return new THREE.MeshStandardMaterial({ map: t, roughness: 0.24, metalness: 0.05, envMapIntensity: 0.95 })
+    t.repeat.set(w / 6, d / 6)
+    return new THREE.MeshStandardMaterial({ map: t, roughness: 0.42, metalness: 0.04, envMapIntensity: 0.55 })
   }, [base, w, d])
   return (
     <mesh rotation-x={-Math.PI / 2} position={[(x1 + x2) / 2, 0, (z1 + z2) / 2]} receiveShadow>
@@ -218,24 +219,7 @@ function Atrium({ mats, q }: { mats: ReturnType<typeof useMats>; q: Quality }) {
         </group>
       ))}
 
-      {q.dome && (
-        <mesh ref={dome} position={[0, 7, 0]} scale={[1, 0.42, 1]}>
-          <sphereGeometry args={[9, 40, 20, 0, Math.PI * 2, 0, Math.PI / 2]} />
-          <meshStandardMaterial color="#efe7d6" roughness={0.9} side={THREE.BackSide} />
-        </mesh>
-      )}
-      {q.dome && (
-        <>
-          <mesh position={[0, 7 + 3.78 * 0.42, 0]} rotation-x={Math.PI / 2}>
-            <circleGeometry args={[2.1, 32]} />
-            <meshBasicMaterial color="#fff6e2" />
-          </mesh>
-          <mesh position={[0, 10.2, 0]} rotation-x={Math.PI / 2}>
-            <circleGeometry args={[2.4, 32]} />
-            <meshBasicMaterial color="#fff3d8" transparent opacity={0.35} />
-          </mesh>
-        </>
-      )}
+      {q.dome && <GlazedVault />}
 
       {/* floor inlay */}
       <mesh rotation-x={-Math.PI / 2} position={[0, 0.008, 0]}>
@@ -264,8 +248,10 @@ function Atrium({ mats, q }: { mats: ReturnType<typeof useMats>; q: Quality }) {
           <boxGeometry args={[3.34, 0.06, 3.34]} />
           <primitive object={mats.goldDark} attach="material" />
         </mesh>
-        <GlassPyramid />
-        <pointLight position={[0, 2.0, 0]} intensity={4.5} distance={12} color="#fff0c8" />
+        <mesh position-y={2.15} castShadow rotation-x={0.3}>
+          <torusKnotGeometry args={[0.62, 0.18, 128, 20, 2, 3]} />
+          <primitive object={mats.bronze} attach="material" />
+        </mesh>
       </group>
     </group>
   )
@@ -346,6 +332,121 @@ function Painting({
       )}
     </group>
   )
+}
+
+/* ------------------------------------------------------- glazed barrel vault */
+function GlazedVault() {
+  const N = 10
+  const R = 9.4
+  const FLAT = 0.52
+  const LEN = 18.4
+  const spring = 7
+  const glass = useMemo(() => new THREE.MeshStandardMaterial({
+    color: '#eaf3f7', roughness: 0.12, metalness: 0.05, transparent: true, opacity: 0.28,
+    side: THREE.DoubleSide, envMapIntensity: 1.2
+  }), [])
+  const rib = useMemo(() => new THREE.MeshStandardMaterial({ color: '#7d6142', metalness: 0.6, roughness: 0.45 }), [])
+  const stone = useMemo(() => new THREE.MeshStandardMaterial({ color: '#c3a276', roughness: 0.75 }), [])
+
+  const pts = Array.from({ length: N + 1 }, (_, i) => {
+    const a = -Math.PI / 2 + (Math.PI * i) / N
+    return [R * Math.sin(a), spring + R * Math.cos(a) * FLAT] as [number, number]
+  })
+
+  return (
+    <group>
+      {/* glazing panes */}
+      {pts.slice(0, -1).map((p0, i) => {
+        const p1 = pts[i + 1]
+        const dx = p1[0] - p0[0], dy = p1[1] - p0[1]
+        const len = Math.hypot(dx, dy)
+        const ang = Math.atan2(dy, dx)
+        const mx = (p0[0] + p1[0]) / 2, my = (p0[1] + p1[1]) / 2
+        return (
+          <mesh key={'p' + i} position={[mx, my, 0]} rotation-z={ang}>
+            <boxGeometry args={[len, 0.05, LEN]} />
+            <primitive object={glass} attach="material" />
+          </mesh>
+        )
+      })}
+      {/* longitudinal ribs */}
+      {pts.map((p, i) => (
+        <mesh key={'r' + i} position={[p[0], p[1], 0]}>
+          <boxGeometry args={[0.13, 0.13, LEN]} />
+          <primitive object={rib} attach="material" />
+        </mesh>
+      ))}
+      {/* transverse trusses */}
+      {[-6.4, 0, 6.4].map((z, k) => (
+        <group key={'t' + k} position={[0, 0, z]}>
+          {pts.slice(0, -1).map((p0, i) => {
+            const p1 = pts[i + 1]
+            const dx = p1[0] - p0[0], dy = p1[1] - p0[1]
+            const len = Math.hypot(dx, dy)
+            const ang = Math.atan2(dy, dx)
+            return (
+              <mesh key={i} position={[(p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2, 0]} rotation-z={ang}>
+                <boxGeometry args={[len, 0.16, 0.2]} />
+                <primitive object={stone} attach="material" />
+              </mesh>
+            )
+          })}
+        </group>
+      ))}
+      {/* the sky the glass is letting in */}
+      <mesh position={[0, spring + R * FLAT + 0.6, 0]} rotation-x={Math.PI / 2}>
+        <planeGeometry args={[19, 19]} />
+        <meshBasicMaterial color="#eef7ff" />
+      </mesh>
+    </group>
+  )
+}
+
+/* ---------------------------------------------------------------- arcade */
+function Arcade({ axis, fixed, from, to, facing, mats }: {
+  axis: 'x' | 'z'; fixed: number; from: number; to: number; facing: 1 | -1
+  mats: ReturnType<typeof useMats>
+}) {
+  const span = to - from
+  const bays = Math.max(2, Math.round(span / 3.6))
+  const step = span / bays
+  const springY = 4.35
+  const radius = step / 2 - 0.12
+  const depth = 0.34
+  const items: JSX.Element[] = []
+  for (let i = 0; i <= bays; i++) {
+    const p = from + i * step
+    const pos: [number, number, number] = axis === 'z' ? [fixed + facing * depth * 0.5, 3.2, p] : [p, 3.2, fixed + facing * depth * 0.5]
+    items.push(
+      <group key={'pier' + i} position={pos}>
+        <mesh castShadow>
+          <boxGeometry args={axis === 'z' ? [depth, 3.2, 0.46] : [0.46, 3.2, depth]} />
+          <primitive object={mats.trim} attach="material" />
+        </mesh>
+        {/* capital */}
+        <mesh position={[0, 1.72, 0]}>
+          <boxGeometry args={axis === 'z' ? [depth + 0.12, 0.16, 0.62] : [0.62, 0.16, depth + 0.12]} />
+          <primitive object={mats.marbleLight} attach="material" />
+        </mesh>
+      </group>
+    )
+  }
+  for (let i = 0; i < bays; i++) {
+    const mid = from + (i + 0.5) * step
+    const pos: [number, number, number] = axis === 'z' ? [fixed + facing * depth * 0.5, springY, mid] : [mid, springY, fixed + facing * depth * 0.5]
+    items.push(
+      <mesh
+        key={'arch' + i}
+        position={pos}
+        rotation={axis === 'z' ? [0, Math.PI / 2, 0] : [0, 0, 0]}
+        castShadow
+      >
+        <torusGeometry args={[radius, 0.11, 6, 18, Math.PI]} />
+        <primitive object={mats.trim} attach="material" />
+      </mesh>
+    )
+  }
+  return <group>{items}</group>
 }
 
 /* ----------------------------------------------------------- glass pyramid */
@@ -559,7 +660,7 @@ export function Museum({
   playerPos: React.MutableRefObject<{ x: number; z: number }>
 }) {
   const mats = useMats(q)
-  const base = useMemo(() => marbleTexture('#ece4d4', '#bdb29a', 9), [])
+  const base = useMemo(() => terrazzoTexture(11), [])
   const stateOf = useMemo(() => {
     const m = new Map<string, { state: string; exposed: boolean }>()
     for (const p of paintings) m.set(p.id, p)
@@ -589,6 +690,24 @@ export function Museum({
       {ROOMS.map((r: any) => <FloorPiece key={r.id} rect={r.rect} base={base} />)}
       {ROOMS.filter((r: any) => r.id !== 'atrium').map((r: any) => <Carpet key={r.id} rect={r.rect} />)}
       <Walls mats={mats} q={q} />
+      <Arcade axis="z" fixed={-8.7} from={-25.6} to={-10.2} facing={1} mats={mats} />
+      <Arcade axis="z" fixed={8.7} from={-25.6} to={-10.2} facing={-1} mats={mats} />
+      <Arcade axis="z" fixed={-8.7} from={10.2} to={25.6} facing={1} mats={mats} />
+      <Arcade axis="z" fixed={8.7} from={10.2} to={25.6} facing={-1} mats={mats} />
+      <Arcade axis="x" fixed={-8.7} from={10.2} to={25.6} facing={1} mats={mats} />
+      <Arcade axis="x" fixed={8.7} from={10.2} to={25.6} facing={-1} mats={mats} />
+      <Arcade axis="x" fixed={-8.7} from={-25.6} to={-10.2} facing={1} mats={mats} />
+      <Arcade axis="x" fixed={8.7} from={-25.6} to={-10.2} facing={-1} mats={mats} />
+      {/* the atrium walls too, flanking each doorway - this is the view you
+          actually stand in, so the repetition has to be here */}
+      <Arcade axis="x" fixed={-8.7} from={-8.6} to={-3.4} facing={1} mats={mats} />
+      <Arcade axis="x" fixed={-8.7} from={3.4} to={8.6} facing={1} mats={mats} />
+      <Arcade axis="x" fixed={8.7} from={-8.6} to={-3.4} facing={-1} mats={mats} />
+      <Arcade axis="x" fixed={8.7} from={3.4} to={8.6} facing={-1} mats={mats} />
+      <Arcade axis="z" fixed={-8.7} from={-8.6} to={-3.4} facing={1} mats={mats} />
+      <Arcade axis="z" fixed={-8.7} from={3.4} to={8.6} facing={1} mats={mats} />
+      <Arcade axis="z" fixed={8.7} from={-8.6} to={-3.4} facing={-1} mats={mats} />
+      <Arcade axis="z" fixed={8.7} from={3.4} to={8.6} facing={-1} mats={mats} />
       <Ceilings mats={mats} />
       <Atrium mats={mats} q={q} />
 

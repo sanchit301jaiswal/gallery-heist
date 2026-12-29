@@ -6,9 +6,9 @@ const Q = process.argv[2] || 'high'
 const URL = process.argv[3] || 'http://127.0.0.1:3001'
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 const browser = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', headless: 'new',
-  args: ['--no-sandbox','--disable-dev-shm-usage','--enable-unsafe-swiftshader','--use-angle=swiftshader','--window-size=1440,900','--hide-scrollbars','--mute-audio'] })
+  args: ['--no-sandbox','--disable-dev-shm-usage','--enable-unsafe-swiftshader','--use-angle=swiftshader','--window-size=1280,800','--hide-scrollbars','--mute-audio'] })
 const page = await browser.newPage()
-await page.setViewport({ width: 1440, height: 900 })
+await page.setViewport({ width: 1280, height: 800 })
 await page.evaluateOnNewDocument((q) => { localStorage.setItem('ggh_quality', q); localStorage.removeItem('ggh_name') }, Q)
 page.on('pageerror', e => console.log('[pageerror]', e.message.slice(0,300)))
 await page.goto(URL, { waitUntil: 'domcontentloaded' })

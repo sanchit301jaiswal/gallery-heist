@@ -20,7 +20,7 @@ export function Effects({ q, onFail }: { q: Quality; onFail: () => void }) {
   if (!q.post) return null
   return (
     <Guard onFail={onFail}>
-      <EffectComposer multisampling={q.name === 'high' ? 4 : 0} enableNormalPass={q.name === 'high'}>
+      <EffectComposer multisampling={q.name === 'high' ? 2 : 0} enableNormalPass={q.name === 'high'}>
         {q.name === 'high' ? (
           <SSAO
             intensity={7}

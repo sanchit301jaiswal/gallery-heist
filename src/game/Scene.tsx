@@ -19,13 +19,13 @@ import type { PlayerView, Snapshot } from '../net/types'
 function Lights({ q }: { q: Quality }) {
   return (
     <>
-      <ambientLight intensity={0.36} color="#fff6e8" />
-      <hemisphereLight args={['#eaf4ff', '#d9cfba', 0.85]} />
+      <ambientLight intensity={0.42} color="#ffdfb4" />
+      <hemisphereLight args={['#dceeff', '#b98b5e', 0.75]} />
       <directionalLight
         castShadow={q.shadows}
         position={[12, 34, 10]}
-        intensity={1.95}
-        color="#fffaf0"
+        intensity={2.1}
+        color="#fff4e0"
         shadow-mapSize-width={q.shadowMap}
         shadow-mapSize-height={q.shadowMap}
         shadow-camera-left={-32}
@@ -38,10 +38,10 @@ function Lights({ q }: { q: Quality }) {
         shadow-normalBias={0.02}
       />
       <spotLight position={[0, 11.5, 0]} angle={0.95} penumbra={1} intensity={4.2} distance={34} color="#fff6e2" />
-      <pointLight position={[0, 4.6, -18]} intensity={12} distance={26} color="#fff1d8" />
-      <pointLight position={[0, 4.6, 18]} intensity={12} distance={26} color="#fff1d8" />
-      <pointLight position={[18, 4.6, 0]} intensity={12} distance={26} color="#fff1d8" />
-      <pointLight position={[-18, 4.6, 0]} intensity={12} distance={26} color="#fff1d8" />
+      <pointLight position={[0, 4.6, -18]} intensity={10} distance={26} color="#ffcf9a" />
+      <pointLight position={[0, 4.6, 18]} intensity={10} distance={26} color="#ffcf9a" />
+      <pointLight position={[18, 4.6, 0]} intensity={10} distance={26} color="#ffcf9a" />
+      <pointLight position={[-18, 4.6, 0]} intensity={10} distance={26} color="#ffcf9a" />
       {q.paintingLights && (
         <>
           <spotLight position={[0, 6.4, -22]} angle={1.1} penumbra={1} intensity={9} distance={16} color="#ffe0ad" />
@@ -431,8 +431,8 @@ function Contents({ q, myTeam, paintings }: { q: Quality; myTeam: 'thief' | 'sec
 
   return (
     <>
-      <color attach="background" args={['#f2ece0']} />
-      <fog attach="fog" args={['#efe8da', 40, 130]} />
+      <color attach="background" args={['#e8dcc4']} />
+      <fog attach="fog" args={['#dcc9a8', 34, 120]} />
       <Lights q={q} />
       <Env q={q} />
       <Museum q={q} paintings={paintings} myTeam={myTeam} playerPos={playerPos} />
@@ -459,7 +459,7 @@ export const Scene = memo(function Scene({ quality, myTeam, paintings }: { quali
       camera={{ fov: 58, near: 0.08, far: 180, position: [0, 4, 24] }}
       onCreated={({ gl }) => {
         gl.toneMapping = THREE.ACESFilmicToneMapping
-        gl.toneMappingExposure = 0.98
+        gl.toneMappingExposure = 1.0
         gl.shadowMap.type = THREE.PCFSoftShadowMap
       }}
     >
