@@ -79,14 +79,20 @@ export class PeerTransport implements Transport {
   private joined = false
   private quiet = false          // reconnect attempt: do not shout about failures
   private goneCount = 0
+  private dead = false
   private byeHandler: (() => void) | null = null
 
-  private emit(e: TransportEvent) { this.listeners.forEach(fn => fn(e)) }
+  // once the room is gone, a snapshot still in flight must not resurrect it
+  private emit(e: TransportEvent) {
+    if (this.dead && (e.kind === 'state' || e.kind === 'me' || e.kind === 'events' || e.kind === 'joined')) return
+    this.listeners.forEach(fn => fn(e))
+  }
   on(fn: (e: TransportEvent) => void) { this.listeners.add(fn); return () => { this.listeners.delete(fn) } }
 
   // --- host ---------------------------------------------------------------
   createRoom(name: string) {
     if (this.isHost && this.peer) return
+    this.dead = false
     this.playerName = String(name || 'Host').slice(0, 16)
     this.isHost = true
     this.token = newToken()
@@ -284,6 +290,7 @@ export class PeerTransport implements Transport {
       this.emit({ kind: 'err', message: 'Room codes are six characters' })
       return
     }
+    this.dead = false
     const seat = readSeat()
     this.code = c
     this.playerName = String(name || 'Guest').slice(0, 16)
@@ -418,6 +425,7 @@ export class PeerTransport implements Transport {
   }
 
   private lost(message: string) {
+    this.dead = true
     this.stopAll()
     writeSeat(null)
     this.emit({ kind: 'lost', message })
@@ -425,6 +433,7 @@ export class PeerTransport implements Transport {
   }
 
   rejoinRoom(code: string, _id: string) {
+    this.dead = false
     const seat = readSeat()
     if (!seat || seat.code !== String(code || '').toUpperCase().trim()) return
     this.code = seat.code
@@ -443,6 +452,7 @@ export class PeerTransport implements Transport {
   }
 
   leaveRoom() {
+    this.dead = true
     this.hostOrSend({ t: 'leave' }, () => {
       if (this.room) { this.room.removePlayer(this.myId); this.broadcastState() }
     })
@@ -474,15 +484,18 @@ export class PeerTransport implements Transport {
       else this.broadcastState()
     })
   }
-  sendInput(x: number, z: number, yaw: number, run: boolean, extra: Record<string, unknown> = {}) {
-    const msg = { t: 'input', x, z, yaw, run, ...extra }
+  sendInput(x: number, z: number, yaw: number, run: boolean) {
+    const msg = { t: 'input', x, z, yaw, run }
     if (this.isHost) this.room?.input(this.myId, msg)
     else if (this.conn) this.send(this.conn, msg)
   }
   sendSettings(patch: Record<string, unknown>) {
     const msg = { t: 'settings', ...patch }
-    if (this.isHost) { const res = this.room?.setSettings(this.myId, patch); if (res?.error) this.emit({ kind: 'err', message: res.error }); this.broadcastState() }
-    else if (this.conn) this.send(this.conn, msg)
+    if (this.isHost) {
+      const res = this.room?.setSettings(this.myId, patch)
+      if (res?.error) this.emit({ kind: 'err', message: res.error })
+      this.broadcastState()
+    } else if (this.conn) this.send(this.conn, msg)
   }
   sendAction(kind: string, payload: Record<string, unknown> = {}) {
     const msg = { t: 'act', kind, ...payload }
