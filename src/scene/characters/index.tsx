@@ -621,6 +621,7 @@ function Body({ rig: r, setJoint }: { rig: Rig; setJoint: (k: string) => (o: THR
   const shoeGeo = React.useMemo(() => headShape(r.shoeW * 0.96, 0.0535, r.shoeL * 0.86, 0.55, 0), [r.shoeW, r.shoeL])
   const toeGeo = React.useMemo(() => geo('toe', () => new THREE.SphereGeometry(1, 12, 8)), [])
   const sockGeo = React.useMemo(() => geo('sock', () => new THREE.CylinderGeometry(r.legR * 0.74, r.legR * 0.74, 0.018, 10, 1)), [r.legR])
+  const pelvisGeo = React.useMemo(() => geo('pelvis', () => new THREE.CylinderGeometry(0.112, 0.089, 0.078, 16, 1)), [])
 
   // ---- head ----------------------------------------------------------
   const headGeo = React.useMemo(() => headShape(r.headA, r.headB, r.headC, 0.60, 0.095), [r.headA, r.headB, r.headC])
@@ -651,6 +652,8 @@ function Body({ rig: r, setJoint }: { rig: Rig; setJoint: (k: string) => (o: THR
     <>
       {/* ---------------- hips ---------------- */}
       <group ref={setJoint('hips')} position={[0, r.crotchY, 0]}>
+        {/* pelvis block: closes the gap between the torso hem and the top of the thighs */}
+        <mesh geometry={pelvisGeo} material={mat(r.trousers, 0.85)} position={[0, 0.400 - r.crotchY, 0]} scale={[1, 1, 0.8]} castShadow receiveShadow />
         <group ref={setJoint('spine')} position={[0, spineBase - r.crotchY, 0]}>
           <mesh geometry={torso} material={sweaterMat} position={[0, 0.579 - spineBase, 0]} castShadow receiveShadow />
           {r.outfit !== 'uniform' && <mesh geometry={hem} material={ribMat} position={[0, 0.435 - spineBase, 0]} castShadow />}
