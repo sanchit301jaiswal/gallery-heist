@@ -6,7 +6,8 @@ import { Menu } from './ui/Menu'
 import { Lobby } from './ui/Lobby'
 import { Hud } from './ui/Hud'
 import { Results } from './ui/Results'
-import { ForgeModal } from './ui/Forge'
+import { ForgeScreen } from './ui/ForgeScreen'
+import { CutOverlay } from './ui/Cut'
 import { loadQuality, type QualityName } from './game/quality'
 import { initAudio, setAudioEnabled } from './game/audio'
 
@@ -55,7 +56,8 @@ export default function App() {
             <Scene quality={quality} myTeam={me?.team || null} paintings={snap?.paintings || []} />
           </div>
           <Hud />
-          {ui.forgeOpen && <ForgeModal />}
+          {ui.forgeOpen && <ForgeScreen />}
+          {ui.cutOpen && <CutOverlay />}
           {phase === 'ended' && <Results />}
         </>
       )}

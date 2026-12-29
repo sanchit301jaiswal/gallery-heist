@@ -50,7 +50,7 @@ export interface Snapshot {
   state: Phase | 'empty'
   hostId: string | null
   settings?: {
-    minutes: number; paintings: number; guards: number; likeness: number
+    minutes: number; paintings: number; guards: number; forgeryThreshold: number
     cutDifficulty: 'easy' | 'hard'; showItems: boolean
   }
   code: string

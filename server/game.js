@@ -53,7 +53,7 @@ export class Room {
       minutes: opts.minutes || 5,
       paintings: opts.paintings || 3,
       guards: opts.guards || 2,
-      likeness: opts.likeness || 60,
+      forgeryThreshold: opts.forgeryThreshold || 60,
       cutDifficulty: opts.cutDifficulty || 'easy',
       showItems: opts.showItems !== false
     }
@@ -226,7 +226,7 @@ export class Room {
     if (id !== this.hostId) return { error: 'Only the host sets the round rules' }
     if (this.state === 'playing') return { error: 'The round already started' }
     const st = this.settings
-    for (const k of ['minutes', 'paintings', 'guards', 'likeness']) {
+    for (const k of ['minutes', 'paintings', 'guards', 'forgeryThreshold']) {
       if (patch[k] !== undefined) st[k] = Math.max(1, Math.min(60, Math.round(Number(patch[k]) || st[k])))
     }
     if (patch.cutDifficulty === 'easy' || patch.cutDifficulty === 'hard') st.cutDifficulty = patch.cutDifficulty

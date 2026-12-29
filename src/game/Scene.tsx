@@ -9,7 +9,7 @@ import { envTexture } from './textures'
 import { QUALITY, type Quality, type QualityName } from './quality'
 import { axis, forwardFromYaw, initInput, input, rightFromYaw } from './input'
 import { interaction, clearInteraction, type Target } from './interact'
-import { live, myPlayer, net, setForgeOpen } from '../store'
+import { live, myPlayer, net, setForgeOpen, setCutOpen } from '../store'
 import { sfx, setAmbientIntensity } from './audio'
 import { Effects } from './Effects'
 import { fx, decayFx } from './fx'
@@ -385,6 +385,11 @@ function Interactor({ playerPos }: { playerPos: React.MutableRefObject<{ x: numb
       if (!t || cooldown.current > 0 || timer.current.active) return
       if (t.kind === 'forge') {
         setForgeOpen(true)
+        sfx.click()
+        return
+      }
+      if (t.kind === 'cut') {
+        setCutOpen(true, t.id || null)
         sfx.click()
         return
       }

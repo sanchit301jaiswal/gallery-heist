@@ -531,3 +531,15 @@ export function contactShadowTexture() {
 }
 
 export function clearTextureCache() { cache.clear() }
+
+/** The painting as a data URL, for the forgery screen's pinned reference photo. */
+export function artDataUrl(seed: number, w = 512, h = 384) {
+  const key = `arturl${seed}${w}${h}`
+  const hit = cache.get(key) as any
+  if (hit) return hit as unknown as string
+  const tex = artTexture(seed, w, h)
+  const el = tex.image as HTMLCanvasElement
+  const url = el.toDataURL('image/png')
+  cache.set(key, url as any)
+  return url
+}

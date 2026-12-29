@@ -202,7 +202,21 @@ function buildRig(spec: ActorSpec): Rig {
   }
 
   const skin = pick(rng, SKIN)
-  const hair = pick(rng, HAIR)
+  let hair = pick(rng, HAIR)
+  // hair must not sit at the same value as the skin under it, or the head reads
+  // as a cap at distance no matter what the shape does. Light hair goes cooler
+  // and clearly darker than the skin.
+  {
+    const skinL = new THREE.Color(skin).getHSL({ h: 0, s: 0, l: 0 }).l
+    const hc = new THREE.Color(hair)
+    const hsl = { h: 0, s: 0, l: 0 }
+    hc.getHSL(hsl)
+    if (hsl.l > skinL - 0.2) {
+      const l = clamp(skinL - 0.34, 0.13, 0.4)
+      hc.setHSL(hsl.s < 0.14 ? 0.58 : hsl.h, clamp(hsl.s, 0.08, 0.2), l)
+      hair = `#${hc.getHexString()}`
+    }
+  }
 
   return {
     H,
@@ -511,6 +525,7 @@ function useMaterials(rig: Rig) {
     return {
       skin: mk(rig.skin, 0.68),
       hair: mk(rig.hair, 0.92),
+      hairDark: mk(shade(rig.hair, -0.14), 0.95),
       shirt: mk(rig.shirt, 0.9),
       sleeve: mk(rig.sleeveLong ? rig.shirt : rig.skin, 0.88),
       sleeveTop: mk(shade(rig.shirt, -0.1), 0.9),
@@ -542,32 +557,40 @@ function useMaterials(rig: Rig) {
 /* head, hair, headgear                                                */
 /* ------------------------------------------------------------------ */
 
-function Hair({ rig, mats }: { rig: Rig; mats: ReturnType<typeof useMaterials> }) {
+function Hair({ rig, mats, hairPts, hairDarkPts }: { rig: Rig; mats: ReturnType<typeof useMaterials>; hairPts: THREE.Vector2[]; hairDarkPts: THREE.Vector2[] }) {
   const r = rig.headR
   const style = rig.hairStyle
   const sweep = rig.hairSweep
   if (style === 'bald') return null
   const vol = rig.hairVol * (style === 'buzz' ? 0.35 : style === 'curly' ? 0.85 : 0.6)
-  const grow = 1.03 + 0.035 * vol
-  const tilt = -0.19 - 0.035 * sweep
-  const theta = 1.12 + 0.06 * vol
+  const tilt = -0.26 - 0.04 * sweep
   return (
     <group>
       {/* shell: a cap that COVERS the skull and follows it, a few percent of
           volume, tilted so the front edge is the hairline and the back edge
           reaches the nape. Not a separate mass sitting on top. */}
-      <group rotation={[tilt, 0, 0]}>
-        <mesh material={mats.hair} castShadow scale={[1.02, 1.08, 1.0]}>
-          <sphereGeometry args={[r * grow, 26, 18, 0, PI * 2, 0, theta]} />
+      <group rotation={[tilt, 0, 0]} position={[0, r * 0.05, r * 0.06]}>
+        {/* darker underside: a rim under the shell so the hairline separates
+            from the scalp instead of blending into it */}
+        <mesh material={mats.hairDark} castShadow scale={[1.02, 1.03, 0.98]}>
+          <latheGeometry args={[hairDarkPts, 26]} />
+        </mesh>
+        <mesh material={mats.hair} castShadow scale={[1.02, 1.03, 0.98]}>
+          <latheGeometry args={[hairPts, 28]} />
         </mesh>
       </group>
+      {/* crown filler: the shell is tilted, so this guarantees the top of the
+          skull is covered by hair rather than poking through the shell */}
+      <mesh material={mats.hair} castShadow position={[0, r * 0.46, -r * 0.02]} scale={[1.0, 1.0, 1.0]}>
+        <sphereGeometry args={[r * 0.73, 20, 14]} />
+      </mesh>
       {/* forelock: a soft swept mass over the hairline, uneven per seed */}
       <mesh
         material={mats.hair}
         castShadow
-        position={[sweep * r * 0.09, r * 0.56, r * 0.46]}
+        position={[sweep * r * 0.05, r * 0.6, r * 0.4]}
         rotation={[0.42, sweep * 0.25, -sweep * 0.22]}
-        scale={[0.72, 0.32 + 0.08 * vol, 0.56]}
+        scale={[1.06, 0.38 + 0.08 * vol, 0.5]}
       >
         <sphereGeometry args={[r * 0.44, 16, 12]} />
       </mesh>
@@ -714,14 +737,25 @@ function Body({ rig, mats, setJoint }: { rig: Rig; mats: ReturnType<typeof useMa
 
   /* Hair follows the same lofted cranium, grown out a little, so it takes the
      head's shape instead of capping it. */
+  const hairDarkPts = React.useMemo(() => {
+    const R = rig.headR
+    const grow = (rig.hairStyle === 'buzz' ? 1.045 : rig.hairStyle === 'curly' ? 1.11 : 1.077) * (0.99 + 0.03 * rig.hairVol)
+    const p: [number, number][] = [
+      [0.845, -0.04], [0.858, 0.0], [0.86, 0.16], [0.855, 0.42], [0.835, 0.64],
+      [0.775, 0.82], [0.655, 0.95], [0.43, 1.03], [0.0, 1.06],
+    ]
+    return p.map(([r, y]) => new THREE.Vector2(r * R * grow, y * R * (1 + (grow - 1) * 1.7)))
+  }, [rig])
+
   const hairPts = React.useMemo(() => {
     const R = rig.headR
-    const grow = (rig.hairStyle === 'buzz' ? 1.015 : rig.hairStyle === 'curly' ? 1.07 : 1.032) * (0.99 + 0.03 * rig.hairVol)
+    const grow = (rig.hairStyle === 'buzz' ? 1.11 : rig.hairStyle === 'curly' ? 1.18 : 1.15) * (0.99 + 0.03 * rig.hairVol)
+    // follows the skull profile, so the shell cannot be pierced by the head
     const p: [number, number][] = [
-      [0.72, 0.60], [0.845, 0.66], [0.87, 0.80], [0.78, 0.93],
-      [0.59, 1.02], [0.32, 1.065], [0.0, 1.08],
+      [0.862, 0.02], [0.875, 0.16], [0.87, 0.42], [0.85, 0.64],
+      [0.79, 0.82], [0.67, 0.95], [0.44, 1.03], [0.0, 1.06],
     ]
-    return p.map(([r, y]) => new THREE.Vector2(r * R * grow, y * R))
+    return p.map(([r, y]) => new THREE.Vector2(r * R * grow, y * R * (1 + (grow - 1) * 1.7)))
   }, [rig])
 
   return (
@@ -835,7 +869,7 @@ function Body({ rig, mats, setJoint }: { rig: Rig; mats: ReturnType<typeof useMa
                   <sphereGeometry args={[rig.headR * 0.17, 12, 10]} />
                 </mesh>
               ))}
-              <Hair rig={rig} mats={mats} />
+              <Hair rig={rig} mats={mats} hairPts={hairPts} hairDarkPts={hairDarkPts} />
               <Headgear rig={rig} mats={mats} />
             </group>
           </group>

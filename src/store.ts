@@ -1,3 +1,5 @@
+// @ts-ignore
+import { PAINTINGS, ESCAPE, CELL, BENCHES } from '../shared/world.js'
 import { getTransport } from './net'
 import { shake, flash, pulse, duck as fxDuck } from './game/fx'
 import { sfx, setAmbience } from './game/audio'
@@ -15,7 +17,7 @@ export const live = {
   transport: net.name
 }
 
-export const ui = { forgeOpen: false }
+export const ui = { forgeOpen: false, cutOpen: false, cutPainting: null as string | null }
 
 export const toasts: { id: number; text: string; tone: string }[] = []
 let toastSeq = 0
@@ -27,6 +29,11 @@ export function getVersion() { return version }
 function bump() { version++; subs.forEach(f => f()) }
 
 export function setForgeOpen(v: boolean) { ui.forgeOpen = v; bump() }
+export function setCutOpen(v: boolean, painting: string | null = null) {
+  ui.cutOpen = v
+  ui.cutPainting = v ? painting : null
+  bump()
+}
 
 export function pushToast(text: string, tone = 'info') {
   const t = { id: ++toastSeq, text, tone }
@@ -42,7 +49,15 @@ export function pushToast(text: string, tone = 'info') {
 export function clearError() { live.error = ''; bump() }
 
 // debug hook for automated tests
-if (typeof window !== 'undefined') (window as any).__ggh = live
+if (typeof window !== 'undefined') {
+  // debug handle: the tests and the QA agents drive the game through this
+  const g: any = ((window as any).__ggh = live)
+  g.net = net
+  g.paintings = PAINTINGS
+  g.van = ESCAPE
+  g.cell = CELL
+  g.benches = BENCHES
+}
 
 net.on((e) => {
   if (e.kind === 'state') { live.snap = e.snap; bump() }
