@@ -82,6 +82,7 @@ export interface AuditRow {
   topShares: number[]
   twoColour: number
   threeBand: number
+  overshoot: number
   mf1: number
   mf2: number
   mf3: number
@@ -153,6 +154,23 @@ export function ScoreHarness() {
         return scoreLikeness({ reference: refData, paint: d, analysis }).score
       }
 
+      // 2c3. accidental overshoot: the biggest mass painted perfectly, plus 3%
+      // of the next mass in the same blob, the way a brush slips over an edge
+      const overPaint = blank(nx, ny)
+      const blob0 = nearest(centers[order[0]]).rgb
+      for (let i = 0; i < nx * ny; i++) if (assignment[i] === order[0]) setCell(overPaint, i, blob0)
+      let spilled = 0
+      // 3% OF the neighbouring mass, which is what "a brush slipped over the
+      // edge" means, not 3% of the whole canvas
+      const secondCells = assignment.filter(a => a === order[1]).length
+      const spillTarget = Math.max(1, Math.round(secondCells * 0.03))
+      for (let i = 0; i < nx * ny && spilled < spillTarget; i++) {
+        if (assignment[i] === order[1]) {
+          setCell(overPaint, i, blob0)
+          spilled++
+        }
+      }
+
       // 2d. flood + one dab: the dominant colour over the whole sheet, then a
       // single small patch of a contrasting colour to try to switch variety on
       const domRgb = nearest(centers[order[0]]).rgb
@@ -204,6 +222,7 @@ export function ScoreHarness() {
         copyVariety: Math.round(cp.variety * 100) / 100,
         topShares: order.map(j => Math.round(shares[j] * 100) / 100),
         twoColour: scoreLikeness({ reference: refData, paint: twoPaint, analysis }).score,
+        overshoot: scoreLikeness({ reference: refData, paint: overPaint, analysis }).score,
         mf1: massFill(1),
         mf2: massFill(2),
         mf3: massFill(3),
@@ -224,6 +243,7 @@ export function ScoreHarness() {
       scribbleMax: Math.max(...out.map(r => r.scribble)),
       twoColourMax: Math.max(...out.map(r => r.twoColour)),
       threeBandMax: Math.max(...out.map(r => r.threeBand)),
+      overshootMin: Math.min(...out.map(r => r.overshoot)),
       mf1Max: Math.max(...out.map(r => r.mf1)),
       mf2Min: Math.min(...out.map(r => r.mf2)),
       mf3Min: Math.min(...out.map(r => r.mf3)),

@@ -117,8 +117,12 @@ k-means. Then:
    attempted at 30% contributes 30% of its quality, so dotting does not pass.
    Breadth (`0.72 + 0.28 * attempted share`) docks you gently for the masses you
    never took on.
-4. **Variety.** A sheet of one colour has zero colour spread, so it scores zero
-   whatever colour it is. That is what kills Ivory Black on dark paintings, where
+4. **Variety.** A mass with less than 20% of its area painted was brushed past,
+   not attempted, so it is left out of the variety comparison entirely; without
+   that threshold a single accidental touch into a neighbouring mass could zero
+   the whole score. The multiplier is also floored at 0.4, so no unmodelled case
+   can ever produce a dead screen. A sheet of one colour has zero colour spread
+   and is held down by the floor and by base, whatever colour it is. That is what kills Ivory Black on dark paintings, where
    no colour test can call black wrong. Both sides of the comparison are measured
    at mass level, in the palette blobs a player could actually reach for: the blob
    nearest each attempted mass's centre against the blob nearest the colour the
@@ -143,12 +147,13 @@ attempt-weighted mean quality of the masses touched.
 
 | Scenario | min / median / max |
 | --- | --- |
-| flat fill, one per palette colour (528 fills) | 0.0 / 0.0 / 0.0 |
-| scribble, random colour per cell | 0.0 / 0.0 / 0.0 |
-| flood + one dab of a second colour | 0.0 / 0.0 / 0.0 |
-| flood + stripes of a close second colour | 0.0 / 0.0 / 21.8 |
+| flat fill, one per palette colour (528 fills) | 0.0 / 4.0 / 28.0 |
+| scribble, random colour per cell | 0.0 / 0.0 / 1.5 |
+| flood + one dab of a second colour | 0.0 / 0.0 / 26.6 |
+| flood + stripes of a close second colour | 0.0 / 0.0 / 26.9 |
 | three-band blocking-in, misplaced stripes | 0.0 / 0.0 / 45.1 |
 | one mass blocked in correctly | 0.0 / 74.9 / 78.3 |
+| one mass plus a 3% slip into its neighbour | 72.8 / 75.3 / 76.5 |
 | two masses blocked in correctly | 0.0 / 82.6 / 84.1 |
 | three masses blocked in correctly | 0.0 / 86.4 / 87.6 |
 | full careful copy, palette-limited | 97.7 / 99.5 / 99.9 |

@@ -34,6 +34,9 @@
  */
 import { PALETTE } from './palette'
 
+/** A mass with less than this much paint in it was brushed past, not attempted. */
+const ATTEMPT_MIN = 0.2
+
 export type RGB = [number, number, number]
 
 /** The palette blob a player would have reached for to paint this colour. */
@@ -65,6 +68,8 @@ export interface LikenessOptions {
   distinctMargin?: number
   /** Painted colour spread, as a fraction of the reference's spread, at which variety is satisfied. */
   varietyFloor?: number
+  /** Lowest the variety multiplier may go. Insurance against a dead score. */
+  varietyFloorMin?: number
 }
 
 export interface LikenessResult {
@@ -91,6 +96,7 @@ const DEFAULTS: Required<LikenessOptions> = {
   wrongMargin: 0.16,
   distinctMargin: 0.03,
   varietyFloor: 0.55,
+  varietyFloorMin: 0.4,
 }
 
 /** redmean colour distance, normalised so black-to-white is about 1. */
@@ -319,7 +325,7 @@ export function scoreLikeness({ reference, paint, options, analysis }: ScoreInpu
   // touched quantises to the same blob there is no variety to demand, so the
   // factor is 1 and painting more correct work can never score less.
   let variety = 1
-  const taken = regions.filter(r => r.attempt > 0 && regionColor[regions.indexOf(r)][3] > 0)
+  const taken = regions.filter((r, j) => r.attempt >= ATTEMPT_MIN && regionColor[j][3] > 0)
   if (paintedWeight > 0 && taken.length) {
     const pairs = regions
       .map((r, j) => ({
@@ -327,7 +333,7 @@ export function scoreLikeness({ reference, paint, options, analysis }: ScoreInpu
         got: nearestPalette([regionColor[j][0] / Math.max(1e-6, regionColor[j][3]), regionColor[j][1] / Math.max(1e-6, regionColor[j][3]), regionColor[j][2] / Math.max(1e-6, regionColor[j][3])]),
         w: r.share * r.attempt,
       }))
-      .filter((_, j) => regions[j].attempt > 0 && regionColor[j][3] > 0)
+      .filter((_, j) => regions[j].attempt >= ATTEMPT_MIN && regionColor[j][3] > 0)
 
     const spreadOf = (pick: (p: { want: RGB; got: RGB; w: number }) => RGB) => {
       let wsum = 0
@@ -350,7 +356,10 @@ export function scoreLikeness({ reference, paint, options, analysis }: ScoreInpu
 
     const expected = spreadOf(p => p.want)
     const spread = spreadOf(p => p.got)
-    variety = expected > 1e-4 ? Math.min(1, spread / (opts.varietyFloor * expected)) : 1
+    // A multiplier that can reach zero turns any unmodelled case into a dead
+    // screen, so variety never goes below the floor. The cheat defence lives in
+    // base and breadth, not in this term.
+    variety = expected > 1e-4 ? Math.max(opts.varietyFloorMin, Math.min(1, spread / (opts.varietyFloor * expected))) : 1
   }
 
   const score = Math.max(0, base) * breadth * variety
