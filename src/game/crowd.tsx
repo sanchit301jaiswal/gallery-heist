@@ -89,6 +89,7 @@ export function Crowd({ seed, count, t, q }: { seed: number; count: number; t?: 
     for (const m of ps.all) {
       perf.crowdTris += (m.geometry.index ? m.geometry.index.count / 3 : m.geometry.attributes.position.count / 3) * m.count
     }
+    ;(window as any).__gl = gl
     perf.calls = gl.info.render.calls
     perf.tris = gl.info.render.triangles
     const fms = dt * 1000

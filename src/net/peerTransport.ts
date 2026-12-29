@@ -80,6 +80,7 @@ export class PeerTransport implements Transport {
   private quiet = false          // reconnect attempt: do not shout about failures
   private goneCount = 0
   private dead = false
+  private reconnecting = false
   private byeHandler: (() => void) | null = null
 
   // once the room is gone, a snapshot still in flight must not resurrect it
@@ -93,6 +94,7 @@ export class PeerTransport implements Transport {
   createRoom(name: string) {
     if (this.isHost && this.peer) return
     this.dead = false
+    this.reconnecting = false
     this.playerName = String(name || 'Host').slice(0, 16)
     this.isHost = true
     this.token = newToken()
@@ -174,11 +176,11 @@ export class PeerTransport implements Transport {
       case 'team': if (id) { this.room.setTeam(id, m.team); this.broadcastState() } break
       case 'color': if (id) { this.room.setColor(id, m.index); this.broadcastState() } break
       case 'ready': if (id) { this.room.setReady(id, m.ready); this.broadcastState() } break
+      case 'settings': if (id) { this.reply(conn, this.room.setSettings(id, m)); this.broadcastState() } break
       case 'start': if (id) this.reply(conn, this.room.start(id)); break
       case 'rematch': if (id) this.reply(conn, this.room.rematch(id)); break
       case 'input': if (id) this.room.input(id, m); break
       case 'act': if (id) this.reply(conn, this.room.act(id, m)); break
-      case 'settings': if (id) { this.reply(conn, this.room.setSettings(id, m)); this.broadcastState() } break
       case 'leave':
         if (id) {
           this.room.removePlayer(id)
@@ -291,6 +293,7 @@ export class PeerTransport implements Transport {
       return
     }
     this.dead = false
+    this.reconnecting = false
     const seat = readSeat()
     this.code = c
     this.playerName = String(name || 'Guest').slice(0, 16)
@@ -316,7 +319,7 @@ export class PeerTransport implements Transport {
       settled = true
       if (this.joinTimer) { clearTimeout(this.joinTimer); this.joinTimer = null }
       this.teardownPeer()
-      if (!this.quiet) {
+      if (!this.quiet && !this.reconnecting) {
         this.emit({ kind: 'err', message })
         this.emit({ kind: 'status', status: 'disconnected' })
       }
@@ -338,7 +341,9 @@ export class PeerTransport implements Transport {
           if (this.joinTimer) { clearTimeout(this.joinTimer); this.joinTimer = null }
           this.joined = true
           this.quiet = false
+          this.reconnecting = false
           this.goneCount = 0
+          if (this.reconnectTimer) { clearInterval(this.reconnectTimer); this.reconnectTimer = null }
           this.lastStateAt = Date.now()
           writeSeat({ code: this.code, token: this.token, name: this.playerName })
           this.emit({ kind: 'joined', info: { id: m.id, code: m.code, rejoined: !!m.rejoined } })
@@ -354,7 +359,7 @@ export class PeerTransport implements Transport {
           if (this.joinTimer) { clearTimeout(this.joinTimer); this.joinTimer = null }
           this.teardownPeer()
           this.joined = false
-          if (!this.quiet) {
+          if (!this.quiet && !this.reconnecting) {
             this.emit({ kind: 'err', message: m.message })
             this.emit({ kind: 'status', status: 'disconnected' })
           }
@@ -412,6 +417,7 @@ export class PeerTransport implements Transport {
     this.goneCount = 0
     const deadline = Date.now() + RECONNECT_WINDOW
     this.quiet = true
+    this.reconnecting = true
     const attempt = () => {
       if (Date.now() > deadline) {
         if (this.reconnectTimer) { clearInterval(this.reconnectTimer); this.reconnectTimer = null }
@@ -426,6 +432,7 @@ export class PeerTransport implements Transport {
 
   private lost(message: string) {
     this.dead = true
+    this.reconnecting = false
     this.stopAll()
     writeSeat(null)
     this.emit({ kind: 'lost', message })
@@ -484,8 +491,10 @@ export class PeerTransport implements Transport {
       else this.broadcastState()
     })
   }
-  sendInput(x: number, z: number, yaw: number, run: boolean) {
-    const msg = { t: 'input', x, z, yaw, run }
+  sendInput(x: number, z: number, yaw: number, run: boolean, extra: Record<string, unknown> = {}) {
+    // the blend verbs (posture, stroll, jump) ride along with the input, so a
+    // transport that drops them silently kills sit, stroll and stare
+    const msg = { t: 'input', x, z, yaw, run, ...extra }
     if (this.isHost) this.room?.input(this.myId, msg)
     else if (this.conn) this.send(this.conn, msg)
   }

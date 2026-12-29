@@ -24,6 +24,8 @@ export const posture = {
   jumpSent: false
 }
 
+if (typeof window !== 'undefined') (window as any).__posture = posture
+
 export function resetPosture() {
   posture.mode = 'stand'
   posture.stroll = false

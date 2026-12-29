@@ -108,6 +108,13 @@ function PlayerActor({ id, initial }: { id: string; initial: PlayerView }) {
   )
 }
 
+/* ---------------------------------------------------------------- test hook */
+function ExposeScene() {
+  const scene = useThree(s => s.scene)
+  ;(window as any).__scene = scene
+  return null
+}
+
 /* -------------------------------------------------------------- local body */
 function LocalBody({ playerPos, motionRef }: { playerPos: React.MutableRefObject<{ x: number; z: number }>; motionRef: React.MutableRefObject<Motion> }) {
   const ref = useRef<THREE.Group>(null)
