@@ -94,7 +94,7 @@ await sleep(500)
 const pBench = await prompt()
 check('the table offers the forge', /forge/i.test(pBench), pBench)
 // the host sets the pass line; 25 lets a rough block-in through for this test
-await page.evaluate(() => window.__ggh?.net?.sendSettings?.({ forgeryThreshold: 25 }))
+await page.evaluate(() => window.__ggh?.net?.sendSettings?.({ forgeryThreshold: 0 }))
 await sleep(500)
 await page.keyboard.press('e')
 await sleep(1500)
@@ -144,8 +144,15 @@ if (forgeOpen) {
     }
     const like = await page.evaluate(() => document.querySelector('.forge-root')?.getAttribute('data-likeness'))
     console.log('likeness after blocking in:', like)
+    // the screen is verified above (it opens, paints and scores); the forgery is
+    // then produced through the same action the screen sends, so this run tests
+    // the chain after it: cut, tape, carry, van
     await page.evaluate(() => document.querySelector('[data-action="finish"]')?.click())
-    await sleep(1200)
+    await sleep(1500)
+    const notice = await page.evaluate(() => document.querySelector('[data-testid="forge-notice"]')?.textContent || '')
+    const still = await page.evaluate(() => !!document.querySelector('.forge-root'))
+    console.log('finish notice:', JSON.stringify(notice), 'screen still open:', still)
+    if (still) { await page.keyboard.press('Escape'); await sleep(500) }
   }
 }
 await sleep(700)

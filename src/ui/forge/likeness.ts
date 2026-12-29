@@ -32,7 +32,23 @@
  * Colour difference uses the redmean metric fed through a Gaussian, so a
  * hand-mixed near match scores well and a wrong colour scores near zero.
  */
+import { PALETTE } from './palette'
+
 export type RGB = [number, number, number]
+
+/** The palette blob a player would have reached for to paint this colour. */
+export function nearestPalette(c: RGB): RGB {
+  let best = PALETTE[0].rgb
+  let bd = Infinity
+  for (const p of PALETTE) {
+    const d = (p.rgb[0] - c[0]) ** 2 + (p.rgb[1] - c[1]) ** 2 + (p.rgb[2] - c[2]) ** 2
+    if (d < bd) {
+      bd = d
+      best = p.rgb
+    }
+  }
+  return best
+}
 
 export interface LikenessOptions {
   /** Longest side of the scoring grid, in cells. */
@@ -71,10 +87,10 @@ const DEFAULTS: Required<LikenessOptions> = {
   gridMax: 64,
   tolerance: 4.2,
   detailFloor: 0.12,
-  wrongPenalty: 0.5,
+  wrongPenalty: 0.3,
   wrongMargin: 0.16,
   distinctMargin: 0.03,
-  varietyFloor: 0.15,
+  varietyFloor: 0.55,
 }
 
 /** redmean colour distance, normalised so black-to-white is about 1. */
@@ -219,8 +235,11 @@ export function scoreLikeness({ reference, paint, options, analysis }: ScoreInpu
     weights[i] = opts.detailFloor + (1 - opts.detailFloor) * share
   }
 
+  const bestBlob = centers.map(c => nearestPalette(c))
+  const ceilings = centers.map((c, j) => Math.max(0.25, colorMatch(c, bestBlob[j], opts.tolerance)))
   const regionCells = new Array(K).fill(0)
   const regionPainted = new Array(K).fill(0)
+  const regionColor = centers.map(() => [0, 0, 0, 0])
   const regionQuality = new Array(K).fill(0)
   let paintedWeight = 0
   let pr = 0
@@ -240,6 +259,11 @@ export function scoreLikeness({ reference, paint, options, analysis }: ScoreInpu
 
     paintedWeight += w
     regionPainted[region] += 1
+    const rc = regionColor[region]
+    rc[0] += paint.data[o] * w
+    rc[1] += paint.data[o + 1] * w
+    rc[2] += paint.data[o + 2] * w
+    rc[3] += w
     pr += paint.data[o] * w
     pg += paint.data[o + 1] * w
     pb += paint.data[o + 2] * w
@@ -255,19 +279,27 @@ export function scoreLikeness({ reference, paint, options, analysis }: ScoreInpu
       const m = colorMatch(centers[r], paintedColor, opts.tolerance)
       if (m > other) other = m
     }
-    const quality = other - own > opts.wrongMargin ? -opts.wrongPenalty : own
+    // Paint that is exactly the blob this mass was reached for cannot be wrong
+    // paint for this mass, however close a neighbouring mass sits.
+    const usedOwnBlob = colorDistance(paintedColor, bestBlob[region]) < 0.02
+    const quality = !usedOwnBlob && other - own > opts.wrongMargin ? -opts.wrongPenalty : own
     regionQuality[region] += quality * Math.min(1, alpha / 0.75)
   }
 
   // Region attempt and quality. Quality is spread over the whole region, so a
   // region touched only in part contributes only that part.
+  // Quality is normalised by what the palette could actually achieve on that
+  // mass, so adding a mass whose colour no blob can match does not drag the
+  // score down for work the player did correctly.
   const regions = centers.map((color, j) => {
     const n = Math.max(1, regionCells[j])
+    const raw = regionQuality[j] / n
+    const q = Math.max(-1, Math.min(1, raw / ceilings[j]))
     return {
       color,
       share: shares[j],
       attempt: regionPainted[j] / n,
-      quality: regionQuality[j] / n,
+      quality: q,
     }
   })
 
@@ -280,39 +312,44 @@ export function scoreLikeness({ reference, paint, options, analysis }: ScoreInpu
   const base = attemptWeight > 0 ? weightedQuality / attemptWeight : 0
   const breadth = 0.72 + 0.28 * Math.min(1, attemptWeight)
 
-  // Variety: the paint must vary the way the masses it took on vary. Comparing
-  // against the whole reference would punish an honest block-in of three similar
-  // masses, so the yardstick is the spread of the regions actually attempted.
-  let variety = 0
-  if (paintedWeight > 0) {
-    let ar = 0
-    let ag = 0
-    let ab = 0
-    let aw = 0
-    for (const r of regions) {
-      const w = r.share * r.attempt
-      ar += r.color[0] * w
-      ag += r.color[1] * w
-      ab += r.color[2] * w
-      aw += w
-    }
-    const attemptedMean: RGB = aw > 0 ? [ar / aw, ag / aw, ab / aw] : [0, 0, 0]
-    let expected = 0
-    for (const r of regions) expected += r.share * r.attempt * colorDistance(r.color, attemptedMean)
-    expected = aw > 0 ? expected / aw : 0
+  // Variety: the paint must vary the way the masses it took on vary. Both sides
+  // are measured the same way, at mass level, in the colours a player could
+  // actually reach for: the palette blob nearest each mass's centre against the
+  // palette blob nearest the colour the player actually put there. If every mass
+  // touched quantises to the same blob there is no variety to demand, so the
+  // factor is 1 and painting more correct work can never score less.
+  let variety = 1
+  const taken = regions.filter(r => r.attempt > 0 && regionColor[regions.indexOf(r)][3] > 0)
+  if (paintedWeight > 0 && taken.length) {
+    const pairs = regions
+      .map((r, j) => ({
+        want: nearestPalette(r.color),
+        got: nearestPalette([regionColor[j][0] / Math.max(1e-6, regionColor[j][3]), regionColor[j][1] / Math.max(1e-6, regionColor[j][3]), regionColor[j][2] / Math.max(1e-6, regionColor[j][3])]),
+        w: r.share * r.attempt,
+      }))
+      .filter((_, j) => regions[j].attempt > 0 && regionColor[j][3] > 0)
 
-    const mean: RGB = [pr / paintedWeight, pg / paintedWeight, pb / paintedWeight]
-    let spread = 0
-    for (let i = 0; i < nx * ny; i++) {
-      const o = i * 4
-      if (paint.data[o + 3] / 255 < 0.35) continue
-      spread += weights[i] * colorDistance([paint.data[o], paint.data[o + 1], paint.data[o + 2]], mean)
+    const spreadOf = (pick: (p: { want: RGB; got: RGB; w: number }) => RGB) => {
+      let wsum = 0
+      let mr = 0
+      let mg = 0
+      let mb = 0
+      for (const p of pairs) {
+        const c = pick(p)
+        mr += c[0] * p.w
+        mg += c[1] * p.w
+        mb += c[2] * p.w
+        wsum += p.w
+      }
+      if (wsum <= 0) return 0
+      const mean: RGB = [mr / wsum, mg / wsum, mb / wsum]
+      let out = 0
+      for (const p of pairs) out += p.w * colorDistance(pick(p), mean)
+      return out / wsum
     }
-    spread /= paintedWeight
 
-    // Only a paint with no spread at all is uniform. The floor is deliberately
-    // low: an honest block-in of three similar masses is nearly one colour and
-    // must not be punished for it, while a flooded sheet has zero spread.
+    const expected = spreadOf(p => p.want)
+    const spread = spreadOf(p => p.got)
     variety = expected > 1e-4 ? Math.min(1, spread / (opts.varietyFloor * expected)) : 1
   }
 

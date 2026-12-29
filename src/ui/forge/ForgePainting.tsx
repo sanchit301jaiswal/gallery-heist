@@ -377,7 +377,7 @@ export function ForgePainting({
                   if (brush === 'eraser') setBrush('normal')
                 }}
                 style={{
-                  background: `radial-gradient(circle at 32% 28%, rgb(${Math.min(255, c.rgb[0] + 34)},${Math.min(255, c.rgb[1] + 34)},${Math.min(255, c.rgb[2] + 34)}), rgb(${c.rgb[0]},${c.rgb[1]},${c.rgb[2]}) 62%, rgba(0,0,0,0.35))`,
+                  background: `radial-gradient(circle at 38% 32%, rgb(${Math.min(255, c.rgb[0] + 14)},${Math.min(255, c.rgb[1] + 14)},${Math.min(255, c.rgb[2] + 14)}) 0%, rgb(${c.rgb[0]},${c.rgb[1]},${c.rgb[2]}) 58%, rgb(${Math.max(0, c.rgb[0] - 18)},${Math.max(0, c.rgb[1] - 18)},${Math.max(0, c.rgb[2] - 18)}) 100%)`,
                 }}
               >
                 <i />
@@ -505,22 +505,25 @@ export function ForgePainting({
 
 function HandGlyph({ id }: { id: BrushId }) {
   const fingers = id === 'thin' ? 1 : id === 'normal' ? 2 : id === 'thick' ? 3 : 4
+  const heights = [7, 9, 8, 6]
   return (
     <svg viewBox="0 0 32 32" width="26" height="26" aria-hidden>
-      <rect x="11" y="15" width="11" height="12" rx="4" fill="currentColor" opacity="0.92" />
+      {/* palm */}
+      <path d="M10 17h12a3 3 0 0 1 3 3v4a6 6 0 0 1-6 6h-6a6 6 0 0 1-6-6v-4a3 3 0 0 1 3-3z" fill="currentColor" />
+      {/* fingers */}
       {Array.from({ length: fingers }).map((_, i) => (
         <rect
           key={i}
-          x={10 + i * 3.2}
-          y={13 - (i === 0 ? 6 : i === 1 ? 8 : i === 2 ? 7 : 4)}
+          x={10.5 + i * 3.3}
+          y={16 - heights[i] - (i === 0 || i === 3 ? 1 : 2)}
           width="2.9"
-          height={12}
+          height={heights[i] + 6}
           rx="1.45"
           fill="currentColor"
-          opacity={0.95 - i * 0.05}
         />
       ))}
-      <rect x="7" y="18" width="5" height="3.2" rx="1.6" fill="currentColor" opacity="0.85" transform="rotate(-28 9.5 19.6)" />
+      {/* thumb */}
+      <path d="M9.5 20c-2 0-3.2 1-3.2 2.4 0 1.6 1.4 2.6 3.2 2.6h1.6V20z" fill="currentColor" />
     </svg>
   )
 }

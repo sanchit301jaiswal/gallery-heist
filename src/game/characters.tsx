@@ -9,6 +9,10 @@ export interface Motion {
   detained: boolean
   suspicion: number
   carrying?: boolean
+  /** what the body is doing: the blend verbs live here */
+  posture?: 'stand' | 'stroll' | 'sit' | 'stare'
+  /** 0..1 through a jump arc, 0 when the feet are down */
+  jump?: number
 }
 
 export interface Variant {
@@ -74,6 +78,7 @@ function hashName(s: string) {
 }
 
 const WALK_SPEED = 2.3
+const STROLL_SPEED = 1.35
 const RUN_SPEED = 4.9
 
 /**
@@ -94,14 +99,26 @@ export function Character({
   variant?: Variant
 }) {
   const state = useRef<ActorState>({ mode: 'idle', speed: 0, turn: 0 })
+  const body = useRef<THREE.Group>(null)
 
   useFrame(() => {
     const m = motion.current
     const s = state.current
-    const mode: ActorMode = m.detained ? 'arrest' : m.carrying ? 'carry' : m.moving ? (m.run ? 'run' : 'walk') : 'idle'
+    const p = m.posture || 'stand'
+    let mode: ActorMode
+    if (m.detained) mode = 'arrest'
+    else if (m.carrying) mode = 'carry'
+    // the rig ships five modes; sitting and studying the art read as still and
+    // slow-walking, which is what a visitor looks like anyway
+    else mode = m.moving ? (m.run ? 'run' : 'walk') : 'idle'
     s.mode = mode
-    s.speed = m.moving ? (m.run ? RUN_SPEED : WALK_SPEED) : 0
+    const speed = p === 'stroll' ? STROLL_SPEED : m.run ? RUN_SPEED : WALK_SPEED
+    s.speed = m.moving && p !== 'sit' ? speed : 0
     s.turn = 0
+    // a jump lifts the whole body and brings it back down; the contact shadow
+    // stays on the floor, which is what makes the hop read from across a room
+    const j = Math.max(0, Math.min(1, m.jump || 0))
+    if (body.current) body.current.position.y = j > 0 ? Math.sin(j * Math.PI) * 0.62 : 0
   })
 
   const seed = useMemo(() => hashName(name || variant?.shirt || 'visitor'), [name, variant?.shirt])
@@ -122,7 +139,9 @@ export function Character({
 
   return (
     <group>
-      <Actor spec={spec} state={state} />
+      <group ref={body}>
+        <Actor spec={spec} state={state} />
+      </group>
       <mesh position={[0, 0.015, 0]} rotation-x={-Math.PI / 2} renderOrder={1}>
         <planeGeometry args={[1.15 * scale, 1.15 * scale]} />
         <meshBasicMaterial map={blob} transparent depthWrite={false} opacity={0.55} />

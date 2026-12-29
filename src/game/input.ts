@@ -6,17 +6,29 @@ export const input = {
   locked: false,
   ePressed: false,   // edge triggered, consumed by the scene
   eHeld: false,
-  wheel: 0
+  wheel: 0,
+  // blend verbs: sit, stare, stroll, jump
+  jumpPressed: false,
+  sitPressed: false,
+  stareHeld: false,
+  strollToggled: false
 }
 
-const MOVE_KEYS = new Set(['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift'])
+const MOVE_KEYS = new Set([
+  'w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift',
+  ' ', 'c', 'f', 'q'
+])
 
 export function initInput(el: HTMLElement) {
   const kd = (e: KeyboardEvent) => {
     const k = e.key.toLowerCase()
-    if (MOVE_KEYS.has(k) || k === 'e' || k === ' ') {
+    if (MOVE_KEYS.has(k) || k === 'e') {
       if (k === 'e' && !input.eHeld) input.ePressed = true
       if (k === 'e') input.eHeld = true
+      if (k === ' ' && !input.keys.has(' ')) input.jumpPressed = true
+      if (k === 'f' && !input.keys.has('f')) input.sitPressed = true
+      if (k === 'c' && !input.keys.has('c')) input.strollToggled = true
+      if (k === 'q') input.stareHeld = true
       input.keys.add(k)
       if (k !== 'e') e.preventDefault()
     }
@@ -27,6 +39,7 @@ export function initInput(el: HTMLElement) {
     // ePressed is consumed by the interaction tick, not cleared here: a quick
     // tap can start and end between two ticks and must still register
     if (k === 'e') input.eHeld = false
+    if (k === 'q') input.stareHeld = false
   }
   window.addEventListener('keydown', kd)
   window.addEventListener('keyup', ku)

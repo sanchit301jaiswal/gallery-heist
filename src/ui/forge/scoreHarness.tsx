@@ -82,6 +82,10 @@ export interface AuditRow {
   topShares: number[]
   twoColour: number
   threeBand: number
+  mf1: number
+  mf2: number
+  mf3: number
+  mf4: number
   floodDab: number
   floodStripe: number
   scribble: number
@@ -137,6 +141,18 @@ export function ScoreHarness() {
         setCell(bandPaint, i, bandCols[band])
       }
 
+      // 2c2. mass fills the way a player actually does it: for the k biggest
+      // masses, each filled with the single palette colour nearest its centre
+      const massFill = (k: number) => {
+        const d = blank(nx, ny)
+        const use = order.slice(0, k)
+        for (let i = 0; i < nx * ny; i++) {
+          const r = assignment[i]
+          if (use.includes(r)) setCell(d, i, nearest(centers[r]).rgb)
+        }
+        return scoreLikeness({ reference: refData, paint: d, analysis }).score
+      }
+
       // 2d. flood + one dab: the dominant colour over the whole sheet, then a
       // single small patch of a contrasting colour to try to switch variety on
       const domRgb = nearest(centers[order[0]]).rgb
@@ -188,6 +204,10 @@ export function ScoreHarness() {
         copyVariety: Math.round(cp.variety * 100) / 100,
         topShares: order.map(j => Math.round(shares[j] * 100) / 100),
         twoColour: scoreLikeness({ reference: refData, paint: twoPaint, analysis }).score,
+        mf1: massFill(1),
+        mf2: massFill(2),
+        mf3: massFill(3),
+        mf4: massFill(4),
         floodDab: scoreLikeness({ reference: refData, paint: dabPaint, analysis }).score,
         floodStripe: scoreLikeness({ reference: refData, paint: stripePaint, analysis }).score,
         threeBand: scoreLikeness({ reference: refData, paint: bandPaint, analysis }).score,
@@ -204,6 +224,10 @@ export function ScoreHarness() {
       scribbleMax: Math.max(...out.map(r => r.scribble)),
       twoColourMax: Math.max(...out.map(r => r.twoColour)),
       threeBandMax: Math.max(...out.map(r => r.threeBand)),
+      mf1Max: Math.max(...out.map(r => r.mf1)),
+      mf2Min: Math.min(...out.map(r => r.mf2)),
+      mf3Min: Math.min(...out.map(r => r.mf3)),
+      monotonicViolations: out.filter(r => r.mf2 < r.mf1 - 0.5 || r.mf3 < r.mf2 - 0.5 || r.mf4 < r.mf3 - 0.5).map(r => r.title),
       floodDabMax: Math.max(...out.map(r => r.floodDab)),
       floodStripeMax: Math.max(...out.map(r => r.floodStripe)),
     }
@@ -230,6 +254,10 @@ export function ScoreHarness() {
             <th>top3 share</th>
             <th>2-colour</th>
             <th>3-band</th>
+            <th>1 mass</th>
+            <th>2 mass</th>
+            <th>3 mass</th>
+            <th>4 mass</th>
             <th>flood+dab</th>
             <th>flood+stripe</th>
             <th>scribble</th>
@@ -250,6 +278,10 @@ export function ScoreHarness() {
               <td align="right">{r.topShares.join('/')}</td>
               <td align="right">{r.twoColour.toFixed(1)}</td>
               <td align="right">{r.threeBand.toFixed(1)}</td>
+              <td align="right">{r.mf1.toFixed(1)}</td>
+              <td align="right">{r.mf2.toFixed(1)}</td>
+              <td align="right">{r.mf3.toFixed(1)}</td>
+              <td align="right">{r.mf4.toFixed(1)}</td>
               <td align="right">{r.floodDab.toFixed(1)}</td>
               <td align="right">{r.floodStripe.toFixed(1)}</td>
               <td align="right">{r.scribble.toFixed(1)}</td>

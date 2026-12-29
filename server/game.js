@@ -1,7 +1,8 @@
 import {
   PAINTINGS, TOTAL_VALUE, BENCHES, SPAWNS, ESCAPE, CELL, PLAYER_RADIUS,
-  WALK_SPEED, RUN_SPEED, moveTo, dist, segmentBlock, GALLERY_OF
+  WALK_SPEED, RUN_SPEED, STROLL_SPEED, moveTo, dist, GALLERY_OF
 } from '../shared/world.js'
+import { createCrowd, stepCrowd, coverAt, flowAt, nearestSeat } from '../shared/crowd.js'
 
 const COLORS = [
   '#c8553d', '#2f7d8c', '#8e6bbf', '#d9a441', '#4b8f5e',
@@ -19,29 +20,7 @@ const WRONG_ARREST_LIMIT = 3
 
 const DETAIN_TIME = 25
 
-let npcSeq = 0
-
-const NPC_ROUTES = [
-  [[-3, -20], [3, -14], [3, -4], [3, 4], [0, 12], [-3, 4], [-3, -6], [-3, -18]],
-  [[6, 18], [6, 10], [4, 2], [10, 0], [18, 0], [24, 3], [18, -3], [10, 3], [6, 12]],
-  [[-6, -18], [-6, -10], [-4, -2], [-10, 0], [-18, 0], [-24, -4], [-18, 4], [-10, -3], [-6, -12]],
-  [[2, 22], [2, 14], [0, 6], [-6, 2], [-14, 2], [-14, -4], [-6, -3], [0, -8], [2, 6], [2, 18]],
-  [[-2, -24], [2, -18], [6, -12], [6, -4], [0, -2], [-6, -4], [-6, -14], [-2, -22]],
-  [[18, 6], [12, 6], [10, 0], [14, -5], [22, -5], [24, 0], [22, 6]]
-]
-
-function makeNpc(i) {
-  const route = NPC_ROUTES[i % NPC_ROUTES.length]
-  const start = route[0]
-  return {
-    id: 'npc' + (++npcSeq),
-    x: start[0] + (Math.random() - 0.5), z: start[1] + (Math.random() - 0.5),
-    yaw: 0, moving: true, i: 1, route,
-    speed: 1.0 + Math.random() * 0.5,
-    color: NPC_COLORS[i % NPC_COLORS.length],
-    scale: 0.94 + Math.random() * 0.12
-  }
-}
+const JUMP_TIME = 0.55
 
 export class Room {
   constructor(code, opts = {}) {
@@ -64,22 +43,32 @@ export class Room {
     this.paintings = new Map(PAINTINGS.map(p => [p.id, { id: p.id, state: 'original', exposed: false, fakeQuality: 0 }]))
     this.scores = { thieves: 0, security: 0 }   // thieves: paintings delivered
     this.winner = null
+    // The crowd is deterministic: a seed and a count, and both the server and
+    // every client rebuild the same hundred visitors and step them in lockstep.
+    this.crowd = null
+    this.crowdSeed = 0
     this.npcs = []
-    this.spawnNpcs()
+    this.spawnCrowd()
     this.events = []
     this.createdAt = Date.now()
     this.tickCount = 0
   }
 
   // --- membership ----------------------------------------------------------
-  /** crowd size scales with the match: a full house needs real cover */
-  npcTarget() {
-    return Math.max(6, Math.min(20, 4 + this.players.size * 2))
+  /**
+   * A gallery is full of people. The crowd is ~100 at a full table and still
+   * crowded with two players, because the premise is that a thief has to be
+   * one body among many.
+   */
+  crowdTarget() {
+    return Math.max(70, Math.min(110, Math.round(64 + this.players.size * 4.5)))
   }
 
-  spawnNpcs() {
-    const n = this.npcTarget()
-    this.npcs = Array.from({ length: n }, (_, i) => makeNpc(i))
+  spawnCrowd() {
+    this.crowdSeed = (Math.random() * 2147483647) | 0
+    this.crowd = createCrowd(this.crowdSeed, this.crowdTarget())
+    // `npcs` stays an alias so existing tooling that nudges visitors still works
+    this.npcs = this.crowd.visitors
   }
 
   nextTeam() {
@@ -102,6 +91,8 @@ export class Room {
       exposedAt: 0, lastAction: 0, photos: [], forgeries: {}, cut: {},
       wrongArrests: 0, arrestsLeft: WRONG_ARREST_LIMIT, chargeAt: 0, carryingPlayer: null,
       carrying: null, detained: 0,
+      // blend verbs + the behaviour a guard can actually see
+      posture: 'stand', stroll: false, jumpT: 0, seat: null, flowDot: 1, againstFlow: false,
       stats: { banked: 0, value: 0, arrests: 0, found: 0, restored: 0, photos: 0, forgeriesMade: 0 }
     }
     this.players.set(id, p)
@@ -167,7 +158,7 @@ export class Room {
   }
 
   resetRound() {
-    this.spawnNpcs()
+    this.spawnCrowd()
     this.timeLeft = this.duration
     this.scores = { thieves: 0, security: 0 }   // thieves: paintings delivered
     this.winner = null
@@ -180,6 +171,8 @@ export class Room {
       const s = spawns[Math.floor(Math.random() * spawns.length)]
       p.x = s[0]; p.z = s[1]
       p.yaw = p.team === 'thief' ? Math.PI : 0
+      p.posture = 'stand'; p.stroll = false; p.jumpT = 0; p.seat = null
+      p.flowDot = 1; p.againstFlow = false
     }
   }
 
@@ -198,13 +191,39 @@ export class Room {
   input(id, msg) {
     const p = this.players.get(id)
     if (!p || this.state !== 'playing') return
-    if (p.detained > 0) { p.ix = 0; p.iz = 0; return }
+    if (p.detained > 0) { p.ix = 0; p.iz = 0; p.posture = 'stand'; p.seat = null; return }
     let ix = Number(msg.x) || 0, iz = Number(msg.z) || 0
     const m = Math.hypot(ix, iz)
     if (m > 1) { ix /= m; iz /= m }
+
+    // sitting is a claim about the world, so the server checks it: a seat has
+    // to be in reach, and any movement input stands the player back up
+    if (msg.posture === 'sit' && p.posture !== 'sit') {
+      const seat = nearestSeat(p.x, p.z, 2.0)
+      if (seat) {
+        p.posture = 'sit'; p.seat = seat.id
+        p.x = seat.x; p.z = seat.z; p.yaw = seat.yaw
+        ix = 0; iz = 0
+      }
+    } else if (msg.posture === 'stand' && p.posture === 'sit') {
+      p.posture = 'stand'; p.seat = null
+    }
+    if (p.posture === 'sit' && m > 0.1) { p.posture = 'stand'; p.seat = null }
+    if (p.posture === 'sit') { ix = 0; iz = 0 }
+
+    // staring is only possible in front of a work
+    if (msg.posture === 'stare' && p.posture !== 'sit') {
+      p.posture = this.nearestPainting(p, 4.2) ? 'stare' : 'stand'
+    } else if (msg.posture === 'stand' && p.posture === 'stare') {
+      p.posture = 'stand'
+    }
+
+    if (msg.jump && p.jumpT <= 0 && p.posture !== 'sit') p.jumpT = JUMP_TIME
+
     p.ix = ix; p.iz = iz
     p.run = !!msg.run
     if (p.run && (ix || iz)) p.exposedAt = Date.now()   // running is a tell
+    p.stroll = !!msg.stroll
     if (typeof msg.yaw === 'number' && isFinite(msg.yaw)) p.yaw = msg.yaw
   }
 
@@ -421,13 +440,32 @@ export class Room {
         }
         continue
       }
-      const moving = Math.hypot(p.ix, p.iz) > 0.05
+      if (p.jumpT > 0) p.jumpT = Math.max(0, p.jumpT - dt)
+      const seated = p.posture === 'sit'
+      const moving = Math.hypot(p.ix, p.iz) > 0.05 && !seated
       p.moving = moving
       if (moving) {
-        const spd = p.run ? RUN_SPEED : WALK_SPEED
+        const spd = p.stroll && !p.run ? STROLL_SPEED : p.run ? RUN_SPEED : WALK_SPEED
         const np = moveTo(p.x, p.z, p.ix * spd * dt, p.iz * spd * dt, PLAYER_RADIUS)
         p.x = np.x; p.z = np.z
         p.yaw = Math.atan2(p.ix, p.iz)
+      }
+      // A crowd is cover. Count the visitors standing close to this player.
+      if (p.team === 'thief') {
+        p.cover = Math.min(3, coverAt(this.crowd, p.x, p.z, 4.2))
+      } else {
+        p.cover = 0
+      }
+
+      // The observable tells. No meter: just the things a guard can see.
+      if (moving) {
+        const flow = flowAt(this.crowd, p.x, p.z, 7)
+        const hx = Math.sin(p.yaw), hz = Math.cos(p.yaw)
+        p.flowDot = flow.count >= 2 ? hx * flow.x + hz * flow.z : 1
+        p.againstFlow = p.flowDot < -0.35
+      } else {
+        p.flowDot = 1
+        p.againstFlow = false
       }
 
     }
@@ -441,7 +479,7 @@ export class Room {
       c.carriedBy = o.id
     }
 
-    for (const n of this.npcs) this.tickNpc(n, dt)
+    stepCrowd(this.crowd, dt)
 
     if (!this.winner) {
       const delivered = this.scores.thieves || 0
@@ -463,33 +501,6 @@ export class Room {
     p.stats.value += paint.value
     p.carrying = null
     this.pushEvent({ type: 'bank', id: p.id, painting: paint.id, value: paint.value })
-  }
-
-  tickNpc(n, dt) {
-    const t = n.route[n.i % n.route.length]
-    const dx = t[0] - n.x, dz = t[1] - n.z
-    const d = Math.hypot(dx, dz)
-    if (d < 0.6) { n.i++; n.moving = false; return }
-    n.moving = true
-    const step = Math.min(d, n.speed * dt)
-    n.x += (dx / d) * step
-    n.z += (dz / d) * step
-    n.yaw = Math.atan2(dx, dz)
-
-    // keep a little air between visitors: two of them standing in the same
-    // spot reads as a bug, and the crowd is cover, so it has to look like one
-    for (const o of this.npcs) {
-      if (o === n) continue
-      const ox = n.x - o.x, oz = n.z - o.z
-      const od = Math.hypot(ox, oz)
-      if (od > 0.0001 && od < 1.05) {
-        const push = (1.05 - od) * 0.5
-        n.x += (ox / od) * push
-        n.z += (oz / od) * push
-      }
-    }
-    const fixed = moveTo(n.x, n.z, 0, 0, 0.36)
-    n.x = fixed.x; n.z = fixed.z
   }
 
   end(winner) {
@@ -519,14 +530,25 @@ export class Room {
         wrongArrests: p.wrongArrests || 0, arrestsLeft: p.arrestsLeft ?? WRONG_ARREST_LIMIT,
         carryingPlayer: p.carryingPlayer || null, carriedBy: p.carriedBy || null,
         carrying: p.carrying, detained: Math.round(p.detained * 10) / 10,
+        posture: p.posture || 'stand',
+        jump: p.jumpT > 0 ? 1 - p.jumpT / JUMP_TIME : 0,
+        tell: {
+          running: !!p.run && !!p.moving,
+          jumping: p.jumpT > 0,
+          againstFlow: !!p.againstFlow,
+          flowDot: Math.round((p.flowDot ?? 1) * 100) / 100,
+          strolling: !!p.stroll,
+          seated: p.posture === 'sit',
+          staring: p.posture === 'stare'
+        },
         photos: p.photos.length, forgeries: Object.keys(p.forgeries).length,
         stats: p.stats
       })),
       paintings: [...this.paintings.values()],
-      npcs: this.npcs.map(n => ({
-        id: n.id, x: Math.round(n.x * 100) / 100, z: Math.round(n.z * 100) / 100,
-        yaw: Math.round(n.yaw * 100) / 100, moving: n.moving, color: n.color, scale: n.scale
-      }))
+      // the crowd ships as a seed, not a hundred positions: ~6 KB/s saved per
+      // client at 20 Hz, and the visitors animate at full frame rate anyway
+      crowd: { seed: this.crowdSeed, count: this.crowd ? this.crowd.count : 0, t: Math.round((this.crowd ? this.crowd.t : 0) * 100) / 100 },
+      npcs: []
     }
   }
 

@@ -29,10 +29,34 @@ export interface PlayerView {
   detained: number
   photos: number
   forgeries: number
+  /** what the body is doing; the server owns it, the client renders it */
+  posture: 'stand' | 'stroll' | 'sit' | 'stare'
+  /** 0..1 through a jump, 0 with the feet down */
+  jump: number
+  /** what a guard could notice from across the room (no meter, just behaviour) */
+  tell: PlayerTell
   stats: {
     banked: number; value: number; arrests: number
     found: number; restored: number; photos: number; forgeriesMade: number
   }
+}
+
+export interface PlayerTell {
+  running: boolean
+  jumping: boolean
+  /** walking against the local flow of the crowd */
+  againstFlow: boolean
+  /** dot of the player's heading with the crowd flow, -1..1 */
+  flowDot: number
+  strolling: boolean
+  seated: boolean
+  staring: boolean
+}
+
+export interface CrowdView {
+  seed: number
+  count: number
+  t: number
 }
 
 export interface PaintingView {
@@ -61,6 +85,9 @@ export interface Snapshot {
   winner: 'thieves' | 'security' | null
   players: PlayerView[]
   paintings: PaintingView[]
+  /** the crowd is deterministic: seed + count + clock is the whole state */
+  crowd: CrowdView
+  /** kept for older clients; the crowd above replaces it */
   npcs: NpcView[]
 }
 
@@ -81,6 +108,12 @@ export interface PrivateState {
   photos: string[]
   forgeries: Record<string, number>
   carrying: string | null
+}
+
+export interface InputExtra {
+  stroll?: boolean
+  jump?: boolean
+  posture?: 'stand' | 'stroll' | 'sit' | 'stare'
 }
 
 export interface JoinInfo { id: string; code: string; rejoined?: boolean }
@@ -105,7 +138,7 @@ export interface Transport {
   startMatch(): void
   rematch(): void
   sendSettings(patch: Record<string, unknown>): void
-  sendInput(x: number, z: number, yaw: number, run: boolean): void
+  sendInput(x: number, z: number, yaw: number, run: boolean, extra?: InputExtra): void
   sendAction(kind: string, payload?: Record<string, unknown>): void
   on(fn: (e: TransportEvent) => void): () => void
   close(): void

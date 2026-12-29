@@ -5,6 +5,10 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { PAINTINGS, BENCHES, ESCAPE, CELL, WALK_SPEED, RUN_SPEED, moveTo, segmentBlock, clearanceAt } from '../../shared/world.js'
 import { Museum } from './Museum'
 import { Character, type Motion } from './characters'
+import { Crowd } from './crowd'
+import { posture, STROLL_SPEED, JUMP_TIME } from './posture'
+// @ts-ignore
+import { nearestSeat } from '../../shared/crowd.js'
 import { envTexture } from './textures'
 import { QUALITY, type Quality, type QualityName } from './quality'
 import { axis, forwardFromYaw, initInput, input, rightFromYaw } from './input'
@@ -93,46 +97,13 @@ function PlayerActor({ id, initial }: { id: string; initial: PlayerView }) {
     motion.current.detained = p.detained > 0
     motion.current.suspicion = p.exposed ? 60 : 0
     motion.current.carrying = !!p.carrying
+    motion.current.posture = (p as any).posture || 'stand'
+    motion.current.jump = (p as any).jump || 0
     return p
   }, initial)
   return (
     <group ref={ref} position={[initial.x, 0, initial.z]} rotation-y={initial.yaw}>
       <Character color={initial.color} team={initial.team} name={initial.name} motion={motion} />
-    </group>
-  )
-}
-
-const CIVIL_TROUSERS = ['#2c3038', '#3a332a', '#22262e', '#4a4038', '#2a2f3a']
-const CIVIL_HAIR = ['#1b1512', '#2e2118', '#4a3423', '#6b4a2c', '#141110', '#8d8073']
-const CIVIL_SKIN = ['#e6c3a1', '#d9ab86', '#c08b62', '#9c6a45', '#f0d3b6', '#7d5136']
-
-function hash(str: string) {
-  let h = 0
-  for (let i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) | 0
-  return Math.abs(h)
-}
-
-function NpcActor({ id, initial }: { id: string; initial: { x: number; z: number; yaw: number; color: string; scale: number } }) {
-  const ref = useRef<THREE.Group>(null)
-  const motion = useRef<Motion>({ moving: false, run: false, detained: false, suspicion: 0 })
-  const h = useMemo(() => hash(id), [id])
-  const variant = useMemo(() => ({
-    shirt: initial.color,
-    trousers: CIVIL_TROUSERS[h % CIVIL_TROUSERS.length],
-    hair: CIVIL_HAIR[(h >> 3) % CIVIL_HAIR.length],
-    skin: CIVIL_SKIN[(h >> 5) % CIVIL_SKIN.length],
-    hairStyle: (h >> 7) % 3,
-    accent: initial.color
-  }), [id, initial.color, h])
-  useActorTransform(ref, () => {
-    const n = live.snap?.npcs.find(x => x.id === id)
-    if (!n) return null
-    motion.current.moving = n.moving
-    return n
-  }, initial)
-  return (
-    <group ref={ref} position={[initial.x, 0, initial.z]} rotation-y={initial.yaw}>
-      <Character color={initial.color} team="thief" name="" motion={motion} scale={initial.scale} showTag={false} variant={variant} />
     </group>
   )
 }
@@ -147,7 +118,8 @@ function LocalBody({ playerPos, motionRef }: { playerPos: React.MutableRefObject
     ref.current.position.x = playerPos.current.x
     ref.current.position.z = playerPos.current.z
     const p = myPlayer()
-    if (p && p.moving) yaw.current = p.yaw
+    if (posture.mode === 'sit' || posture.mode === 'stare') yaw.current = posture.faceYaw
+    else if (p && p.moving) yaw.current = p.yaw
     let diff = ((yaw.current - ref.current.rotation.y + Math.PI * 3) % (Math.PI * 2)) - Math.PI
     ref.current.rotation.y += diff * 0.25
   })
@@ -201,23 +173,85 @@ function Controller({
       const m = Math.hypot(dx, dz)
       const detained = p.detained > 0
       if (m > 0.001) { dx /= m; dz /= m }
-      const moving = m > 0.001 && !detained
+      const wantMove = m > 0.001 && !detained
+
+      /* ---- the blend verbs: stroll, sit, stare ---------------------------
+         These are the only things that let a player pass for a visitor, so
+         they are all one key and they all change the body, not a number. */
+      if (input.strollToggled) {
+        input.strollToggled = false
+        posture.stroll = !posture.stroll
+      }
+      if (input.sitPressed) {
+        input.sitPressed = false
+        if (posture.mode === 'sit') { posture.mode = 'stand'; posture.seat = null }
+        else if (!detained) {
+          const seat = nearestSeat(playerPos.current.x, playerPos.current.z, 2.0)
+          if (seat) {
+            posture.mode = 'sit'
+            posture.seat = seat
+            posture.faceYaw = seat.yaw
+            playerPos.current.x = seat.x
+            playerPos.current.z = seat.z
+          }
+        }
+      }
+      if (posture.mode === 'sit' && wantMove) { posture.mode = 'stand'; posture.seat = null }
+
+      if (posture.mode === 'stand' && input.stareHeld && !wantMove && !detained) {
+        const art = nearest(PAINTINGS as any[], playerPos.current.x, playerPos.current.z, 4.2)
+        if (art) {
+          posture.mode = 'stare'
+          const fx = Math.sin((art as any).rotY)
+          const fz = Math.cos((art as any).rotY)
+          posture.faceYaw = Math.atan2(-fx, -fz)
+        }
+      } else if (posture.mode === 'stare' && (wantMove || !input.stareHeld)) {
+        posture.mode = 'stand'
+      }
+
+      if (input.jumpPressed) {
+        input.jumpPressed = false
+        if (!posture.jumping && posture.mode !== 'sit' && !detained) {
+          posture.jumping = true
+          posture.jump = 0.0001
+          posture.jumpSent = true
+        }
+      }
+      if (posture.jumping) {
+        posture.jump += dt / JUMP_TIME
+        if (posture.jump >= 1) { posture.jumping = false; posture.jump = 0 }
+      }
+
+      const seated = posture.mode === 'sit'
+      const moving = wantMove && !seated
+      if (seated && posture.seat) {
+        playerPos.current.x = posture.seat.x
+        playerPos.current.z = posture.seat.z
+      }
+      const stroll = posture.stroll && !run
 
       if (moving) {
-        const spd = run ? RUN_SPEED : WALK_SPEED
+        const spd = stroll ? STROLL_SPEED : run ? RUN_SPEED : WALK_SPEED
         const np = moveTo(playerPos.current.x, playerPos.current.z, dx * spd * dt, dz * spd * dt)
         dist.current += Math.hypot(np.x - playerPos.current.x, np.z - playerPos.current.z)
         playerPos.current.x = np.x
         playerPos.current.z = np.z
-        if (dist.current > (run ? 1.5 : 2.1)) { dist.current = 0; sfx.step(run) }
+        if (dist.current > (run ? 1.5 : stroll ? 1.4 : 2.1)) { dist.current = 0; sfx.step(run) }
       }
       motionRef.current.moving = moving
       motionRef.current.run = run && moving
       motionRef.current.detained = detained
+      motionRef.current.posture = seated ? 'sit' : posture.mode === 'stare' ? 'stare' : stroll ? 'stroll' : 'stand'
+      motionRef.current.jump = posture.jump
 
       if (now - lastSend.current > 50) {
         lastSend.current = now
-        net.sendInput(moving ? dx : 0, moving ? dz : 0, input.yaw, run)
+        const bodyYaw = seated || posture.mode === 'stare' ? posture.faceYaw : input.yaw
+        net.sendInput(moving ? dx : 0, moving ? dz : 0, bodyYaw, run, {
+          stroll, jump: posture.jumpSent, posture: posture.mode
+        })
+        posture.jumpSent = false
         const d: any = ((window as any).__dbg ||= { frames: 0, sent: 0 })
         d.sent++
         d.moving = moving; d.lastDx = dx; d.lastDz = dz
@@ -468,7 +502,7 @@ function Contents({ q, myTeam, paintings }: { q: Quality; myTeam: 'thief' | 'sec
         const initial = snap!.players.find(p => p.id === id)!
         return <PlayerActor key={id} id={id} initial={initial} />
       })}
-      {(snap?.npcs || []).map(n => <NpcActor key={n.id} id={n.id} initial={n} />)}
+      {snap?.crowd && <Crowd seed={snap.crowd.seed} count={snap.crowd.count} t={snap.crowd.t} q={q} />}
       <LocalBody playerPos={playerPos} motionRef={motionRef} />
       <Effects q={q} onFail={() => console.warn('post disabled, forward rendering')} />
       <Controller playerPos={playerPos} motionRef={motionRef} />

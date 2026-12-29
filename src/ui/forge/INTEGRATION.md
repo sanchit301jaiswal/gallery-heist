@@ -11,10 +11,11 @@ canvas, one CSS file.
 | `ForgePainting.tsx` | The full-screen painting screen. The component to mount. |
 | `likeness.ts` | The scoring engine. Pure functions, no React. |
 | `paint.ts` | Brush stamping, stroke replay, the live stroke painter. |
-| `palette.ts` | 16 paint colours and the three brush widths plus the eraser. |
+| `palette.ts` | 24 paint colours and the three brush widths plus the eraser. |
 | `forge.css` | All styling, scoped under `.forge-root`. |
 | `standalone.tsx` | Route + mount for driving the screen on its own. |
 | `demoRefs.ts` | Three generated reference paintings, used by the standalone mount. |
+| `scoreHarness.tsx` | Audit harness: scores every in-game painting. Not shipped UI. |
 | `index.ts` | Barrel export. |
 
 ## Mount it
@@ -36,124 +37,138 @@ import { ForgePainting, type ForgeResult } from './ui/forge'
 ```
 
 `targets` is the list of works the thief photographed. CHANGE cycles through it.
-The screen renders `position: fixed` over everything, so it does not need a
-portal or a layout slot.
+The screen renders `position: fixed` over everything, so it needs no portal.
 
-### Wiring it into the current build
+### Wiring it into the game
 
-1. In `src/App.tsx`, replace the `{ui.forgeOpen && <ForgeModal />}` line with the
-   block above. `src/ui/Forge.tsx` (the timing game) can be deleted.
+1. In `src/App.tsx`, replace `{ui.forgeOpen && <ForgeModal />}` with the block
+   above. `src/ui/Forge.tsx` (the timing game) can be deleted.
 2. `targets` maps `priv.photos` to the painting images the game already has.
    `shared/world.js` `PAINTINGS` entries need an image URL or a colour field; the
-   screen only needs something it can draw into an `<img>`.
-3. Add the threshold to the room settings: a `forgeryThreshold` number, default
-   60, surfaced in the lobby and sent in the snapshot. Server and `shared/` have
-   no notion of it today.
+   screen only needs something drawable in an `<img>`.
+3. Add `forgeryThreshold` to the room settings (default 60), surface it in the
+   lobby and send it in the snapshot. Server and `shared/` have no notion of it.
 
 ### Known, accepted for tonight
 
 The likeness number is computed on the client and sent in the existing `forge`
 action, which the server stores unvalidated. A player could send `quality: 100`
-without painting. Fine for a party game; it would need a server-side replay of
-the stroke list (or a signed score) to be honest in a ranked mode.
+without painting. Fine for a party game; a ranked mode would need the stroke list
+replayed server-side.
 
 ## Controls
 
-- Pointer paints on the canvas. No pressure, no tilt; strokes are smoothed
-  through quadratic midpoints so a fast mouse still draws a curve.
-- Palette: 16 blobs, two columns. Click to switch colour. Picking a colour while
-  the eraser is active switches back to NORMAL.
+- Pointer paints on the canvas, smoothed through quadratic midpoints. No pressure.
+- Palette: 24 matte dabs in three columns. Picking a colour while the eraser is
+  active switches back to NORMAL.
 - THIN / NORMAL / THICK / ERASER. Radii 5 / 13 / 30 canvas px on a 1000px canvas,
   scaled with the sheet. The eraser has its own fixed width (34).
 - Undo / redo buttons, `Ctrl/Cmd+Z`, `Ctrl/Cmd+Shift+Z`. CLEAR ALL wipes.
   `[` and `]` cycle brushes. `Escape` cancels.
-- CANCEL arms on the first click when there is paint on the sheet, so a
-  misclick does not throw the forgery away.
-- FINISH below the pass line does not close the screen. It shows a plain line:
-  "Too rough to pass as the original. You are at 48.6% and the gallery needs 60%."
-- CHANGE keeps the paint and re-scores against the new photograph, because
-  discarding work on a reference switch would be a worse surprise.
+- CANCEL arms on the first click when there is paint, so a misclick is not fatal.
+- FINISH below the pass line does not close the screen; it explains the gap.
+- CHANGE keeps the paint and re-scores against the new photograph.
 
 ## Standalone route (for the checker)
-
-Any URL carrying `forge` mounts the screen alone: no room, no 3D scene, no
-socket. `src/main.tsx` also loads `App` lazily, so the forge route never pulls
-three.js.
 
 ```
 /?forge=1                        pass line 60, three demo references
 /?forge=1&threshold=75           pass line 75
-/?forge=1&targets=1              only one reference, so CHANGE reports why it cannot cycle
+/?forge=1&targets=1              one reference, so CHANGE explains why it cannot cycle
 /?forge=1&refs=<url>|<url>       your own reference images (pipe separated)
 /?forge=1&target=<index|id>      which reference opens first
 #forge?threshold=55              same thing in the hash
+/?forgescore=1                   the 22-painting likeness audit
 ```
 
-Readouts on the root element for a headless driver:
+Readouts on the root element:
 
 | Where | What |
 | --- | --- |
-| `[data-testid="likeness"]` text | `"75.4%"` |
-| `.forge-root` `data-likeness` | `75.4` |
-| `.forge-root` `data-coverage` | painted fraction of the weighted grid, 0-1 |
+| `[data-testid="likeness"]` text | `"71.7%"` |
+| `.forge-root` `data-likeness` | `71.7` |
+| `.forge-root` `data-coverage` | painted fraction of the canvas, 0-1 |
 | `.forge-root` `data-strokes` | committed stroke count |
 | `.forge-root` `data-threshold` | the pass line in force |
 | `[data-testid="forge-notice"]` | the below-threshold message |
-| `[data-testid="forge-result"]` | appears only when FINISH is accepted, `data-likeness` on it |
+| `[data-testid="forge-result"]` | appears only when FINISH is accepted |
 | `window.__forgeResult` | the last accepted `ForgeResult` |
 
-Handy selectors: `[data-brush-id="thin|normal|thick|eraser"]`,
-`[data-color="<palette id>"]`, `[data-action="undo|redo|clear|cancel|finish|change"]`,
-`[data-testid="forge-canvas"]`.
+Selectors: `[data-brush-id="thin|normal|thick|eraser"]`, `[data-color="<id>"]`,
+`[data-action="undo|redo|clear|cancel|finish|change"]`, `[data-testid="forge-canvas"]`.
 
 ## How the likeness score works
 
-Two bitmaps, no clock anywhere:
+It answers one question: how well did the player reproduce the colour masses they
+went for? It is not "what fraction of the sheet did you cover", and nothing in it
+reads a clock, stroke count or pointer speed, so the same paint always produces
+the same number.
 
-1. Both the reference photo and the paint layer are downsampled onto the same
-   grid (`gridFor`, longest side 64 cells) with `drawImage`, so a 4-pixel brush
-   stroke is judged at the same scale as a background wash.
-2. The reference is clustered into 8 colour regions by k-means (deterministic
-   seeding, 6 iterations).
-3. **Area weight.** Each cell's weight is the share of the reference its colour
-   region covers, floored at 12% for small regions. A cell in a background that
-   fills 40% of the painting therefore counts about eight times a cell on an
-   eyelash. This is what makes big colour masses move the bar and fine detail
-   barely register, which is the rule the real game teaches.
-4. **Perceptual match.** Colour difference uses the redmean metric, fed through
-   `exp(-(d * 4.2)^2)`: an exact match is 1.0, a hand-mixed near match around
-   0.75, a wrong colour near zero.
-5. Unpainted cells score 0, so a blank sheet is 0% and leaving canvas bare holds
-   the bar down.
-6. `score = 100 * Σ(weight * match) / Σ(weight)`, rounded to one decimal.
+Both the reference photo and the paint layer are downsampled onto the same grid
+(longest side 64 cells). The reference is clustered into 8 colour regions by
+k-means. Then:
 
-Nothing in the loop reads elapsed time, stroke count, or pointer speed. The same
-paint produces the same number, which is what makes undo/redo and the threshold
-prop trustworthy.
+1. **Unpainted is not wrong.** A bare cell is not attempted and is left out of the
+   judgement. Without this, honest partial work is capped by the area its masses
+   cover while a flood collects a whole colour's share.
+2. **Wrong paint is worse than nothing.** Paint clearly closer to a different
+   reference region than to its own counts negative (`wrongPenalty`, 0.5).
+3. **A mass you touched is scored by how much of it you covered.** A region
+   attempted at 30% contributes 30% of its quality, so dotting does not pass.
+   Breadth (`0.72 + 0.28 * attempted share`) docks you gently for the masses you
+   never took on.
+4. **Variety.** A sheet of one colour has zero colour spread, so it scores zero
+   whatever colour it is. That is what kills Ivory Black on dark paintings, where
+   no colour test can call black wrong. Both sides of the comparison are measured
+   at mass level, in the palette blobs a player could actually reach for: the blob
+   nearest each attempted mass's centre against the blob nearest the colour the
+   player actually put there. If every mass touched quantises to the same blob
+   there is no variety to demand and the factor is 1, so painting more correct
+   work can never score less.
 
-Measured on the headless run (`scripts/forge-evidence.mjs`, `/downloads/forge-evidence.json`):
+5. **Per-mass ceiling.** Each mass's quality is normalised by what the palette can
+   achieve on it, and paint that is exactly the blob a mass was reached for is
+   never called wrong paint, so blocking a mass slightly over its edge does not
+   undo it.
 
-| State | Likeness |
+Colour distance is redmean through a Gaussian (`tolerance` 4.2): an exact match
+scores 1.0, a hand-mixed near match around 0.75, a wrong colour near zero.
+
+`score = 100 * clamp(base, 0, 1) * breadth * variety`, where `base` is the
+attempt-weighted mean quality of the masses touched.
+
+### Measured on all 22 in-game paintings
+
+`artTexture(seed)` for every painting, scored with the shipped scorer:
+
+| Scenario | min / median / max |
 | --- | --- |
-| Blank sheet | 0.0% |
-| Thick background wash plus blocked-in colour masses | 75.5% |
-| Same sheet, then 15 THIN detail strokes (eyes, mouth, hair) | 75.4% |
-| Ten thick scribbles in deliberately wrong colours, full coverage | 24.1% |
+| flat fill, one per palette colour (528 fills) | 0.0 / 0.0 / 0.0 |
+| scribble, random colour per cell | 0.0 / 0.0 / 0.0 |
+| flood + one dab of a second colour | 0.0 / 0.0 / 0.0 |
+| flood + stripes of a close second colour | 0.0 / 0.0 / 21.8 |
+| three-band blocking-in, misplaced stripes | 0.0 / 0.0 / 45.1 |
+| one mass blocked in correctly | 0.0 / 74.9 / 78.3 |
+| two masses blocked in correctly | 0.0 / 82.6 / 84.1 |
+| three masses blocked in correctly | 0.0 / 86.4 / 87.6 |
+| full careful copy, palette-limited | 97.7 / 99.5 / 99.9 |
+| hand-driven forgery attempt through real mouse events | 79.2 |
 
-The wash and the masses are 60-ish strokes and move the bar 75 points; fifteen
-fine strokes move it by nothing measurable. That is the intended shape.
+Painting more correct work never lowers the score: checked mass by mass on all
+22 (1, 2, 3, 4 masses in order), zero paintings where adding a mass dropped the
+number.
+
+A correctly placed two-colour fill is not separated from a three-mass block-in on
+purpose: both are honest partial work, and no pass line can sit between ranges
+that overlap. What dies is paint with no placement, and paint with no variety.
 
 ## Tuning
 
-`scoreLikeness({ reference, paint, options })` takes `{ gridMax, tolerance, detailFloor }`.
-Raise `tolerance` to be more forgiving of colour, raise `detailFloor` to make
-small regions count more. Defaults: `64`, `4.2`, `0.12`.
+`scoreLikeness({ reference, paint, options, analysis })` takes
+`{ gridMax, tolerance, detailFloor, wrongPenalty, wrongMargin, distinctMargin, varietyFloor }`.
+`analyzeReference()` caches the clustering when scoring the same photo repeatedly.
 
-## Evidence
-
-`scripts/forge-evidence.mjs` drives the standalone route with real mouse input
-and writes screenshots plus `forge-evidence.json` to `/downloads`. Run it against
-a served build:
+## Evidence scripts
 
 ```
 npm run build
@@ -161,24 +176,6 @@ npx vite preview --port 5199 &
 STAGE=a node scripts/forge-evidence.mjs   # blank, forgery attempt, detail pass, finish
 STAGE=b node scripts/forge-evidence.mjs   # wrong copy, brush widths, eraser, undo/redo
 STAGE=c node scripts/forge-evidence.mjs   # change target, pass line 90 blocks, pass line 45 passes
-```
-
-### The route wiring itself
-
-`src/main.tsx`, in full:
-
-```tsx
-import { createRoot } from 'react-dom/client'
-import { ForgeStandalone, readForgeRoute } from './ui/forge/standalone'
-import './styles.css'
-
-const route = readForgeRoute()
-const root = createRoot(document.getElementById('root')!)
-
-if (route.active) {
-  root.render(<ForgeStandalone threshold={route.threshold} targets={route.targets} initialTargetId={route.initialTargetId} />)
-} else {
-  // Loaded on demand so the painting screen never pays for three.js.
-  import('./App').then(({ default: App }) => root.render(<App />))
-}
+node scripts/forge-score-audit.mjs        # the 22-painting table above
+node scripts/forge-fit.mjs                # layout at 1280x720 / 1600x900 / 1920x1080
 ```

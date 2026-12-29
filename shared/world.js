@@ -11,6 +11,8 @@ export const WORLD = {
 export const PLAYER_RADIUS = 0.42
 export const WALK_SPEED = 3.1
 export const RUN_SPEED = 5.5
+export const STROLL_SPEED = 1.35   // the visitor amble: the blend verb
+
 export const INTERACT_RANGE = 2.6
 
 export const ROOMS = [
@@ -101,6 +103,43 @@ export const BENCHES = [
   { id: 'b4', pos: [-24.2, -6.6], rotY: Math.PI / 2, name: 'Conservation Table' }
 ]
 
+// --- visitor benches -------------------------------------------------------
+// Free-standing benches the public can sit on. The crowd sits here, and the
+// player can sit on them too (the blend verb). Rendered by src/game/crowd.tsx;
+// the seat anchors below are the single source of truth for both.
+export const VISITOR_BENCHES = [
+  { id: 'vb1', pos: [-3.4, -17.5], rotY: 0 },
+  { id: 'vb2', pos: [3.4, -17.5], rotY: 0 },
+  { id: 'vb3', pos: [0, -23.2], rotY: Math.PI },
+  { id: 'vb4', pos: [-3.4, 17.5], rotY: Math.PI },
+  { id: 'vb5', pos: [3.4, 17.5], rotY: Math.PI },
+  { id: 'vb6', pos: [0, 23.2], rotY: 0 },
+  { id: 'vb7', pos: [17.5, -3.4], rotY: -Math.PI / 2 },
+  { id: 'vb8', pos: [17.5, 3.4], rotY: -Math.PI / 2 },
+  { id: 'vb9', pos: [-17.5, -3.4], rotY: Math.PI / 2 },
+  { id: 'vb10', pos: [-17.5, 3.4], rotY: Math.PI / 2 },
+  { id: 'vb11', pos: [0, -7.4], rotY: 0 },
+  { id: 'vb12', pos: [0, 7.4], rotY: Math.PI }
+]
+
+export const VISITOR_BENCH_SIZE = [1.9, 0.5]   // length along local x, depth along local z
+export const VISITOR_BENCH_SEAT_Y = 0.45
+
+// Three seats per bench, on the front edge so a body sits on the seat and its
+// feet reach the floor.
+const SEAT_LOCAL_Z = 0.30
+const SEAT_LOCAL_X = [-0.62, 0, 0.62]
+export const BENCH_SEATS = VISITOR_BENCHES.flatMap(b => {
+  const c = Math.cos(b.rotY), s = Math.sin(b.rotY)
+  return SEAT_LOCAL_X.map((lx, i) => ({
+    id: b.id + '-' + i,
+    bench: b.id,
+    x: b.pos[0] + lx * c + SEAT_LOCAL_Z * s,
+    z: b.pos[1] - lx * s + SEAT_LOCAL_Z * c,
+    yaw: b.rotY
+  }))
+})
+
 // --- props (collidable) ----------------------------------------------------
 export const PEDESTALS = [
   { id: 's1', pos: [0, 0], size: [2.2, 2.2], kind: 'grand' },
@@ -129,6 +168,13 @@ export const COLLIDERS = [
     const w = quarter ? BENCH_COLLIDER[1] : BENCH_COLLIDER[0]
     const d = quarter ? BENCH_COLLIDER[0] : BENCH_COLLIDER[1]
     return box(b.pos[0], b.pos[1], w, d)
+  }),
+  // visitor benches: low, so they never block the camera or a sight line
+  ...VISITOR_BENCHES.map(b => {
+    const quarter = Math.abs(Math.abs(b.rotY) - Math.PI / 2) < 0.01
+    const w = quarter ? VISITOR_BENCH_SIZE[1] : VISITOR_BENCH_SIZE[0]
+    const d = quarter ? VISITOR_BENCH_SIZE[0] : VISITOR_BENCH_SIZE[1]
+    return { ...box(b.pos[0], b.pos[1], w, d), h: 0.9 }
   })
 ]
 
