@@ -24,8 +24,8 @@ export class SocketTransport implements Transport {
   joinRoom(code: string, name: string) { this.socket.emit('join', { code, name }) }
   rejoinRoom(code: string, id: string) { this.socket.emit('rejoin', { code, id }) }
   leaveRoom() { this.socket.emit('leave') }
-  setTeam(team: 'thief' | 'security') { this.socket.emit('team', { team }) }
-  setColor(index: number) { this.socket.emit('color', { index }) }
+  setColor(index: number, target?: string) { this.socket.emit('color', { index, target }) }
+  randomise() { this.socket.emit('randomise') }
   setReady(ready: boolean) { this.socket.emit('ready', { ready }) }
   startMatch() { this.socket.emit('start') }
   rematch() { this.socket.emit('rematch') }

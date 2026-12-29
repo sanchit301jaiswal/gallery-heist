@@ -5,7 +5,10 @@ export function Results() {
   const me = snap.players.find(p => p.id === live.myId)
   const host = snap.hostId === live.myId
   const won = me && snap.winner ? me.team === snap.winner : false
-  const sorted = [...snap.players].sort((a, b) => (b.stats.value + b.stats.arrests * 40) - (a.stats.value + a.stats.arrests * 40))
+  const thieves = snap.players.filter(p => p.team === 'thief')
+  // no points, no score bar: the round is counted, the way the gallery counts it
+  const score = (p: any) => (p.team === 'thief' ? p.stats.banked : p.stats.arrests)
+  const sorted = [...snap.players].sort((a, b) => score(b) - score(a) || a.name.localeCompare(b.name))
 
   return (
     <div className="results">
@@ -16,17 +19,17 @@ export function Results() {
         <h2>{snap.winner === 'thieves' ? 'Thieves win' : 'Security wins'}</h2>
         {me && <p className="res-you">{won ? 'Your team took it.' : 'Your team lost this one.'}</p>}
         <div className="res-score">
-          <div><span>Stolen</span><b>{snap.scores.thieves}</b><i>target {snap.target}</i></div>
-          <div><span>Security</span><b>{snap.scores.security}</b><i>points</i></div>
+          <div><span>Stolen</span><b>{snap.scores.thieves}</b><i>of {snap.target}</i></div>
+          <div><span>Jailed</span><b>{snap.scores.security}</b><i>of {thieves.length} thieves</i></div>
         </div>
         <table className="res-table">
-          <thead><tr><th>Player</th><th>Team</th><th>Stolen</th><th>Arrests</th><th>Fakes found</th></tr></thead>
+          <thead><tr><th>Player</th><th>Team</th><th>Out the door</th><th>Arrests</th><th>Fakes found</th></tr></thead>
           <tbody>
             {sorted.map(p => (
               <tr key={p.id} className={p.id === live.myId ? 'me' : ''}>
                 <td><span className="dot" style={{ background: p.color }} />{p.name}</td>
                 <td>{p.team === 'thief' ? 'Thief' : 'Security'}</td>
-                <td>{p.stats.value}</td>
+                <td>{p.stats.banked}</td>
                 <td>{p.stats.arrests}</td>
                 <td>{p.stats.found}</td>
               </tr>

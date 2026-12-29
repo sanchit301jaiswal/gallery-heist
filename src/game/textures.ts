@@ -481,6 +481,47 @@ export function plaqueTexture(title: string, artist: string) {
   return t
 }
 
+/* --------------------------------------------------------- brushwork tell */
+/**
+ * What a forgery looks like when you are close enough to read the canvas: a
+ * hurried copy of the real thing, flat in patches, with the strokes running the
+ * wrong way. Used as a low-opacity overlay on a fake, fading in as a player
+ * walks up to the frame.
+ */
+export function brushworkTexture(seed = 1) {
+  const key = `brush${seed}`
+  if (cache.has(key)) return cache.get(key)!
+  const w = 256, h = 192
+  const c = canvas(w, h)
+  const ctx = c.getContext('2d')!
+  const r = rng(seed * 313 + 7)
+  ctx.clearRect(0, 0, w, h)
+  // flat, undifferentiated patches where the forger gave up
+  for (let i = 0; i < 14; i++) {
+    ctx.globalAlpha = 0.10 + r() * 0.16
+    ctx.fillStyle = ['#6b6152', '#8d8271', '#4c463c', '#a59a86'][Math.floor(r() * 4)]
+    ctx.fillRect(r() * w, r() * h, 30 + r() * 90, 20 + r() * 60)
+  }
+  // strokes all running one way, the way a hasty copy does
+  ctx.globalAlpha = 0.5
+  for (let i = 0; i < 90; i++) {
+    const x = r() * w, y = r() * h
+    const len = 8 + r() * 26
+    const a = -0.5 + r() * 0.28
+    ctx.strokeStyle = ['#3a352c', '#7d7361', '#241f18'][Math.floor(r() * 3)]
+    ctx.lineWidth = 1 + r() * 2.4
+    ctx.beginPath()
+    ctx.moveTo(x, y)
+    ctx.lineTo(x + Math.cos(a) * len, y + Math.sin(a) * len)
+    ctx.stroke()
+  }
+  ctx.globalAlpha = 1
+  const t = finish(c, 1)
+  t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping
+  cache.set(key, t)
+  return t
+}
+
 /* ------------------------------------------------------------- environment */
 export function envTexture() {
   const key = 'env'

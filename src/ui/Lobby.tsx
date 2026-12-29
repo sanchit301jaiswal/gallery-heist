@@ -9,8 +9,6 @@ export function Lobby() {
   const me = snap.players.find(p => p.id === live.myId)
   const isHost = snap.hostId === live.myId
   const [copied, setCopied] = useState(false)
-  const thieves = snap.players.filter(p => p.team === 'thief')
-  const sec = snap.players.filter(p => p.team === 'security')
 
   function copy() {
     navigator.clipboard?.writeText(snap.code)
@@ -18,6 +16,8 @@ export function Lobby() {
     sfx.click()
     setTimeout(() => setCopied(false), 1600)
   }
+
+  const guards = snap.settings?.guards ?? 1
 
   return (
     <div className="lobby">
@@ -29,51 +29,41 @@ export function Lobby() {
         </div>
         <div className="lobby-title">
           <h2>The Great Gallery Heist</h2>
-          <p>{snap.players.length}/8 players · match length {Math.round(snap.duration / 60)} min · target {snap.target} pts</p>
+          <p>{snap.players.length}/8 players · match length {Math.round(snap.duration / 60)} min · steal {snap.target} paintings</p>
         </div>
         <div className="lobby-status">
           {isHost ? <span className="badge host">You are the host</span> : <span className="badge">Waiting for the host</span>}
         </div>
       </div>
 
-      <div className="teams">
-        <div className="team-col thief">
-          <h3>Thieves <span>{thieves.length}</span></h3>
-          <p className="team-blurb">Blend in. Photograph the collection, forge it at a conservation table, swap the original and carry it out through the EXIT.</p>
-          {thieves.map(p => <PlayerRow key={p.id} p={p} me={p.id === live.myId} />)}
-          {thieves.length === 0 && <div className="empty">nobody yet</div>}
-        </div>
-        <div className="team-col security">
-          <h3>Security <span>{sec.length}</span></h3>
-          <p className="team-blurb">Patrol the galleries. Watch for running, loitering and suspicious behaviour. Inspect the works and arrest anyone with enough evidence against them.</p>
-          {sec.map(p => <PlayerRow key={p.id} p={p} me={p.id === live.myId} />)}
-          {sec.length === 0 && <div className="empty">nobody yet</div>}
+      <div className="roster-card">
+        <h3>In the room <span>{snap.players.length}</span></h3>
+        <p className="roster-blurb">
+          Roles and colours are dealt at random when the host starts, the way the gallery
+          does it: you do not pick either, and nobody knows who is a thief until the round
+          begins. With {guards} {guards === 1 ? 'guard' : 'guards'} set, everyone else is a
+          thief. The host can re-roll the whole room or pin a role or a colour for anyone.
+        </p>
+        <div className="roster-rows">
+          {snap.players.map(p => (
+            <PlayerRow key={p.id} p={p} me={p.id === live.myId} host={isHost}
+              onColor={(i) => net.setColor(i, p.id)} />
+          ))}
         </div>
       </div>
 
       {me && (
         <div className="lobby-self">
           <div className="self-row">
-            <span className="lbl">Your team</span>
-            <div className="seg">
-              <button className={'seg-btn' + (me.team === 'thief' ? ' on' : '')} onClick={() => net.setTeam('thief')}>Thief</button>
-              <button className={'seg-btn' + (me.team === 'security' ? ' on' : '')} onClick={() => net.setTeam('security')}>Security</button>
-            </div>
-          </div>
-          <div className="self-row">
-            <span className="lbl">Colour</span>
+            <span className="lbl">Your colour</span>
             <div className="swatches">
-              {COLORS.map((c, i) => (
-                <button
-                  key={c}
-                  className={'swatch' + (me.colorIndex === i ? ' on' : '')}
-                  style={{ background: c }}
-                  onClick={() => net.setColor(i)}
-                />
-              ))}
+              <button className="swatch on" style={{ background: me.color }} disabled />
             </div>
           </div>
           <div className="self-row">
+            {isHost && (
+              <button className="btn" onClick={() => { net.randomise(); sfx.click() }}>Randomise roles &amp; colours</button>
+            )}
             <button
               className={'btn ' + (me.ready ? 'good' : 'primary')}
               onClick={() => { net.setReady(!me.ready); sfx.click() }}
@@ -82,7 +72,7 @@ export function Lobby() {
               <button
                 className="btn primary big"
                 onClick={() => {
-                  if (thieves.length < 1 || sec.length < 1) { pushToast('Need at least one thief and one officer', 'warn'); return }
+                  if (snap.players.length < 2) { pushToast('A heist needs at least two players', 'warn'); return }
                   net.startMatch()
                 }}
               >Start the heist</button>
@@ -91,7 +81,7 @@ export function Lobby() {
         </div>
       )}
 
-      {me.id === (snap as any).hostId && snap.settings && (
+      {isHost && snap.settings && (
         <div className="host-rules">
           <span className="lbl">Round rules</span>
           <div className="rule">
@@ -106,6 +96,13 @@ export function Lobby() {
             {[3, 5, 7].map(n => (
               <button key={n} className={'seg-btn' + (snap.settings.minutes === n ? ' on' : '')}
                 onClick={() => net.sendSettings({ minutes: n })}>{n}m</button>
+            ))}
+          </div>
+          <div className="rule">
+            <em>Guards</em>
+            {[1, 2, 3].map(n => (
+              <button key={n} className={'seg-btn' + (snap.settings.guards === n ? ' on' : '')}
+                onClick={() => net.sendSettings({ guards: n })}>{n}</button>
             ))}
           </div>
           <div className="rule">
@@ -131,7 +128,7 @@ export function Lobby() {
       </div>
 
       <div className="lobby-hint">
-        Share the six-character code. Everyone who joins picks a team, then the host starts.
+        Share the six-character code. Everyone who joins is dealt a side at random, then the host starts.
         Six players or more is where it gets good. Two works too.
         {live.transport === 'peerjs' && (
           <span className="hostnote"> This build runs the match in the host's browser: if the host closes the tab, the match ends.</span>
@@ -141,12 +138,24 @@ export function Lobby() {
   )
 }
 
-function PlayerRow({ p, me }: { p: any; me: boolean }) {
+function PlayerRow({ p, me, host, onColor }: { p: any; me: boolean; host: boolean; onColor: (i: number) => void }) {
   return (
     <div className={'prow' + (me ? ' me' : '')}>
       <span className="dot" style={{ background: p.color }} />
       <span className="pname">{p.name}{me ? ' (you)' : ''}</span>
       {live.snap!.hostId === p.id && <span className="crown">host</span>}
+      {host && (
+        <span className="swatches tiny">
+          {COLORS.map((c, i) => (
+            <button
+              key={c}
+              className={'swatch' + (p.colorIndex === i ? ' on' : '')}
+              style={{ background: c }}
+              onClick={() => onColor(i)}
+            />
+          ))}
+        </span>
+      )}
       <span className={'ready' + (p.ready ? ' on' : '')}>{p.ready ? 'ready' : 'waiting'}</span>
     </div>
   )

@@ -138,7 +138,7 @@ function handleEvent(ev: GameEvent) {
       if (ev.id === live.myId) shake(0.45)
       fxDuck(0.6)
       break
-    case 'bank': pushToast(`A painting is gone, ${ev.value} pts`, 'bad'); fxDuck(0.8); break
+    case 'bank': pushToast('A painting is gone, out the door', 'bad'); fxDuck(0.8); break
     case 'throw':
       launchFlight(ev)
       if (ev.id === live.myId) pushToast(ev.banked ? 'Roll in the van' : 'The throw missed', ev.banked ? 'good' : 'warn')
@@ -153,24 +153,39 @@ function handleEvent(ev: GameEvent) {
       fxDuck(0.9)
       break
     case 'arrest-fail': if (ev.id === live.myId) pushToast('Not enough evidence', 'info'); break
-    case 'inspect':
+    case 'examine':
+      // the verdict is private to the guard who looked at the canvas
       if (ev.id === live.myId) {
-        pushToast(ev.fake ? 'Forgery confirmed' : 'Authentic work', ev.fake ? 'good' : 'info')
-        if (ev.fake) flash(0.35)
+        const verdict = String(ev.verdict)
+        if (verdict === 'fake') {
+          pushToast('The brushwork is wrong. This one is a forgery.', 'good')
+          flash(0.35)
+        } else if (verdict === 'empty') pushToast('The frame is empty. The original is gone.', 'warn')
+        else if (verdict === 'gone') pushToast('The frame is empty and the work is gone.', 'warn')
+        else pushToast('Authentic. The varnish and the brushwork are right.', 'info')
         fxDuck(0.35)
       }
       break
-    case 'restore': pushToast('Original rehung by security', 'good'); break
     case 'lockup':
-      if (ev.target === live.myId) { pushToast('Locked in the cell: finish the picture', 'bad'); shake(0.6) }
-      else pushToast(`${nameOf(ev.target)} is locked in the cell`, 'warn')
+      pushToast(`${nameOf(ev.target)} is locked in the cell`, 'warn')
+      if (ev.target === live.myId) { shake(1); pulse(1) }
+      fxDuck(0.7)
+      break
+    case 'free':
+      pushToast(`${nameOf(ev.target)} is out of the cell`, 'good')
+      if (ev.target === live.myId) flash(0.5)
+      fxDuck(0.4)
+      break
+    case 'fired':
+      if (ev.id === live.myId) pushToast('Three wrong arrests. You are fired.', 'bad')
       break
     case 'cell-escape':
       if (ev.id === live.myId) { pushToast(`You worked the lock loose in ${ev.moves} moves`, 'good'); flash(0.5) }
       else pushToast(`${nameOf(ev.id)} picked the cell lock`, 'warn')
       break
+      break
     case 'end':
-      pushToast(ev.winner === 'thieves' ? 'The thieves got away with it' : 'Security held the gallery', 'info')
+      pushToast(ev.winner === 'thieves' ? 'The thieves got away with it' : 'The gallery held', 'info')
       sfx[ev.winner === 'thieves' ? 'fail' : 'success']()
       setAmbience(0.25)
       fxDuck(1)

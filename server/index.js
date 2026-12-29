@@ -109,8 +109,8 @@ io.on('connection', (socket) => {
     if (res && res.error) socket.emit('err', { message: res.error })
   }
 
-  socket.on('team', ({ team } = {}) => withRoom(r => r.setTeam(socket.id, team)))
-  socket.on('color', ({ index } = {}) => withRoom(r => r.setColor(socket.id, index)))
+  socket.on('color', ({ index, target } = {}) => withRoom(r => r.setColor(target || socket.id, index, socket.id)))
+socket.on('randomise', () => withRoom(r => reply(r.randomise(socket.id))))
   socket.on('ready', ({ ready } = {}) => withRoom(r => r.setReady(socket.id, ready)))
   socket.on('start', () => withRoom(r => reply(r.start(socket.id))))
   socket.on('rematch', () => withRoom(r => reply(r.rematch(socket.id))))

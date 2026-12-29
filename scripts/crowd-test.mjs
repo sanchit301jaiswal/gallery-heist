@@ -1,5 +1,5 @@
 import { Room } from '../server/game.js'
-const room = new Room('TEST')
+const room = new Room('TEST', { roles: 'fixed' })
 const a = room.addPlayer('p1', 'Thief').player
 const b = room.addPlayer('p2', 'Guard').player
 room.setTeam('p1', 'thief'); room.setTeam('p2', 'security')

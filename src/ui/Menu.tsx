@@ -46,7 +46,7 @@ export function Menu({ quality, setQuality }: { quality: QualityName; setQuality
           <h1>The Great<br /><span>Gallery Heist</span></h1>
           <p className="brand-sub">
             Two teams. One collection. Thieves photograph, forge and swap the works.
-            Security patrols, inspects and makes arrests.
+            Security patrols, examines the canvases and makes arrests.
           </p>
         </div>
 

@@ -1,5 +1,5 @@
 export type TargetKind =
-  | 'photo' | 'cut' | 'tape' | 'forge' | 'throw' | 'arrest' | 'lockup' | 'charge'
+  | 'photo' | 'cut' | 'tape' | 'forge' | 'throw' | 'arrest' | 'lockup' | 'charge' | 'examine'
   // the van: load a roll at the doors, or put one down
   | 'load' | 'drop' | 'pickup'
   // tools in the world

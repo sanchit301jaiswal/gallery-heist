@@ -62,8 +62,10 @@ export const CEILINGS = [
 
 // --- paintings -------------------------------------------------------------
 let pid = 0
-function P(gallery, pos, rotY, w, h, title, artist, value, seed) {
-  return { id: 'p' + (++pid), gallery, pos, rotY, size: [w, h], title, artist, value, seed }
+// no point values: the gallery counts paintings out of the door, it does not
+// price them
+function P(gallery, pos, rotY, w, h, title, artist, seed) {
+  return { id: 'p' + (++pid), gallery, pos, rotY, size: [w, h], title, artist, seed }
 }
 
 const N = -26.62, S = 26.62, E = 26.62, W = -26.62
@@ -71,37 +73,35 @@ const NY = 2.9
 
 export const PAINTINGS = [
   // North gallery - north wall + side walls
-  P('north', [-6.2, NY, N], 0, 2.4, 1.7, 'The Amber Hour', 'L. Moreau', 120, 11),
-  P('north', [-1.8, NY, N], 0, 1.5, 1.9, 'Study in Ochre', 'L. Moreau', 85, 12),
-  P('north', [1.8, NY, N], 0, 2.8, 1.6, 'Procession at Dusk', 'A. Vintner', 140, 13),
-  P('north', [6.2, NY, N], 0, 1.7, 1.7, 'Quiet Interior', 'A. Vintner', 95, 14),
-  P('north', [-8.56, NY, -20], Math.PI / 2, 1.9, 1.4, 'Cypress and Field', 'M. Okonkwo', 90, 15),
-  P('north', [8.56, NY, -20], -Math.PI / 2, 1.9, 1.4, 'Two Sisters', 'M. Okonkwo', 110, 16),
+  P('north', [-6.2, NY, N], 0, 2.4, 1.7, 'The Amber Hour', 'L. Moreau', 11),
+  P('north', [-1.8, NY, N], 0, 1.5, 1.9, 'Study in Ochre', 'L. Moreau', 12),
+  P('north', [1.8, NY, N], 0, 2.8, 1.6, 'Procession at Dusk', 'A. Vintner', 13),
+  P('north', [6.2, NY, N], 0, 1.7, 1.7, 'Quiet Interior', 'A. Vintner', 14),
+  P('north', [-8.56, NY, -20], Math.PI / 2, 1.9, 1.4, 'Cypress and Field', 'M. Okonkwo', 15),
+  P('north', [8.56, NY, -20], -Math.PI / 2, 1.9, 1.4, 'Two Sisters', 'M. Okonkwo', 16),
 
   // South gallery
-  P('south', [-6.2, NY, S], Math.PI, 2.6, 1.7, 'Harbour Lights', 'R. Delacroix', 130, 21),
-  P('south', [-1.8, NY, S], Math.PI, 1.6, 1.9, 'Blue Room', 'R. Delacroix', 88, 22),
-  P('south', [1.8, NY, S], Math.PI, 2.2, 1.6, 'The Rehearsal', 'J. Sorensen', 105, 23),
-  P('south', [6.2, NY, S], Math.PI, 1.8, 1.8, 'Woman with Kite', 'J. Sorensen', 118, 24),
-  P('south', [-8.56, NY, 20], Math.PI / 2, 1.8, 1.4, 'Still Life, Pears', 'H. Ito', 76, 25),
-  P('south', [8.56, NY, 20], -Math.PI / 2, 1.8, 1.4, 'Winter Garden', 'H. Ito', 96, 26),
+  P('south', [-6.2, NY, S], Math.PI, 2.6, 1.7, 'Harbour Lights', 'R. Delacroix', 21),
+  P('south', [-1.8, NY, S], Math.PI, 1.6, 1.9, 'Blue Room', 'R. Delacroix', 22),
+  P('south', [1.8, NY, S], Math.PI, 2.2, 1.6, 'The Rehearsal', 'J. Sorensen', 23),
+  P('south', [6.2, NY, S], Math.PI, 1.8, 1.8, 'Woman with Kite', 'J. Sorensen', 24),
+  P('south', [-8.56, NY, 20], Math.PI / 2, 1.8, 1.4, 'Still Life, Pears', 'H. Ito', 25),
+  P('south', [8.56, NY, 20], -Math.PI / 2, 1.8, 1.4, 'Winter Garden', 'H. Ito', 26),
 
   // East gallery
-  P('east', [E, NY, -5], -Math.PI / 2, 2.2, 1.7, 'Golden Section', 'P. Nkemelu', 125, 31),
-  P('east', [E, NY, 0], -Math.PI / 2, 2.6, 1.9, 'The Cartographer', 'P. Nkemelu', 145, 32),
-  P('east', [E, NY, 5], -Math.PI / 2, 2.0, 1.6, 'Red Verandah', 'C. Beaumont', 100, 33),
-  P('east', [18, NY, -8.56], 0, 1.7, 1.5, 'Morning Ferry', 'C. Beaumont', 82, 34),
-  P('east', [18, NY, 8.56], Math.PI, 1.7, 1.5, 'Terrace at Noon', 'S. Rahimi', 92, 35),
+  P('east', [E, NY, -5], -Math.PI / 2, 2.2, 1.7, 'Golden Section', 'P. Nkemelu', 31),
+  P('east', [E, NY, 0], -Math.PI / 2, 2.6, 1.9, 'The Cartographer', 'P. Nkemelu', 32),
+  P('east', [E, NY, 5], -Math.PI / 2, 2.0, 1.6, 'Red Verandah', 'C. Beaumont', 33),
+  P('east', [18, NY, -8.56], 0, 1.7, 1.5, 'Morning Ferry', 'C. Beaumont', 34),
+  P('east', [18, NY, 8.56], Math.PI, 1.7, 1.5, 'Terrace at Noon', 'S. Rahimi', 35),
 
   // West gallery
-  P('west', [W, NY, -5], Math.PI / 2, 2.4, 1.7, 'Antique Fragment', 'S. Rahimi', 135, 41),
-  P('west', [W, NY, 0], Math.PI / 2, 2.7, 1.9, 'The Long Gallery', 'D. Ashworth', 150, 42),
-  P('west', [W, NY, 5], Math.PI / 2, 2.0, 1.6, 'Marble and Shadow', 'D. Ashworth', 108, 43),
-  P('west', [-18, NY, -8.56], 0, 1.6, 1.4, 'Vessel Study', 'T. Lindqvist', 70, 44),
-  P('west', [-18, NY, 8.56], Math.PI, 1.6, 1.4, 'Folded Cloth', 'T. Lindqvist', 78, 45)
+  P('west', [W, NY, -5], Math.PI / 2, 2.4, 1.7, 'Antique Fragment', 'S. Rahimi', 41),
+  P('west', [W, NY, 0], Math.PI / 2, 2.7, 1.9, 'The Long Gallery', 'D. Ashworth', 42),
+  P('west', [W, NY, 5], Math.PI / 2, 2.0, 1.6, 'Marble and Shadow', 'D. Ashworth', 43),
+  P('west', [-18, NY, -8.56], 0, 1.6, 1.4, 'Vessel Study', 'T. Lindqvist', 44),
+  P('west', [-18, NY, 8.56], Math.PI, 1.6, 1.4, 'Folded Cloth', 'T. Lindqvist', 45)
 ]
-
-export const TOTAL_VALUE = PAINTINGS.reduce((a, p) => a + p.value, 0)
 
 // --- forgery benches -------------------------------------------------------
 export const BENCHES = [

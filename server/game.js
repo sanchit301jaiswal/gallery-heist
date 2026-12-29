@@ -1,5 +1,5 @@
 import {
-  PAINTINGS, TOTAL_VALUE, BENCHES, SPAWNS, ESCAPE, CELL, VAN, THROW, PLAYER_RADIUS,
+  PAINTINGS, BENCHES, SPAWNS, ESCAPE, CELL, VAN, THROW, PLAYER_RADIUS,
   WALK_SPEED, RUN_SPEED, STROLL_SPEED, moveTo, dist, GALLERY_OF,
   throwPath, resolveCollision, clampWorld
 } from '../shared/world.js'
@@ -20,7 +20,11 @@ const NPC_COLORS = ['#8a7f6d', '#6d7a8a', '#8a6d78', '#7a8a6d', '#6f6a8a', '#8a8
 // conspicuous act you are just another visitor again.
 const EXPOSED_MS = 5000
 const WRONG_ARREST_LIMIT = 3
+const ARRESTS_PER_ROUND = 3
 
+// How long a caught thief sits in the cell before the fallback timer lets them
+// out. The cell screen owns this number and its puzzle; this file only has to
+// agree about who is *in* the cell (see isJailed) and when the round is over.
 const DETAIN_TIME = 25
 
 // The cell escape puzzle. The reference game locks a caught thief in a barred
@@ -35,6 +39,9 @@ const CELL_TIME = 75          // the cell clock: the fallback release if nobody 
 
 const JUMP_TIME = 0.55
 
+// How close a guard has to stand to read the brushwork on a canvas.
+const EXAMINE_RANGE = 3.1
+
 export class Room {
   constructor(code, opts = {}) {
     this.code = code
@@ -46,19 +53,24 @@ export class Room {
       paintings: opts.paintings || 3,
       guards: opts.guards || 2,
       forgeryThreshold: opts.forgeryThreshold || 60,
-      cutDifficulty: opts.cutDifficulty || 'easy',
-      showItems: opts.showItems !== false
+      cutDifficulty: opts.cutDifficulty || 'easy'
     }
+    // A real room deals the roles itself, every round. Only a headless test may
+    // put players on a team by hand (`new Room(code, { roles: 'fixed' })`).
+    this.fixedRoles = opts.roles === 'fixed'
     this.duration = this.settings.minutes * 60
     this.timeLeft = this.duration
     this.targetCount = this.settings.paintings
     this.target = this.settings.paintings
-    this.paintings = new Map(PAINTINGS.map(p => [p.id, { id: p.id, state: 'original', exposed: false, fakeQuality: 0 }]))
+    this.paintings = new Map(PAINTINGS.map(p => [p.id, this.freshPainting(p.id)]))
     // rolls that are out of their frames but not in a hand: a dropped or badly
     // thrown canvas lies on the floor until someone picks it up
     this.loose = []
-    this.scores = { thieves: 0, security: 0 }   // thieves: paintings delivered
+    // both sides are counted, not scored: paintings out of the building, and
+    // thieves in the cell
+    this.scores = { thieves: 0, security: 0 }
     this.winner = null
+    this.deal = null
     // The crowd is deterministic: a seed and a count, and both the server and
     // every client rebuild the same hundred visitors and step them in lockstep.
     this.crowd = null
@@ -74,6 +86,12 @@ export class Room {
     this.events = []
     this.createdAt = Date.now()
     this.tickCount = 0
+  }
+
+  freshPainting(id) {
+    // fakeSeenBy: the guards who have examined this frame and read the
+    // brushwork. A forgery is only a forgery to a guard who has looked.
+    return { id, state: 'original', exposed: false, fakeQuality: 0, fakeSeenBy: [] }
   }
 
   // --- membership ----------------------------------------------------------
@@ -111,13 +129,13 @@ export class Room {
       x: s[0], z: s[1], yaw: team === 'thief' ? Math.PI : 0,
       ix: 0, iz: 0, run: false, moving: false,
       exposedAt: 0, lastAction: 0, photos: [], forgeries: {}, cut: {},
-      wrongArrests: 0, arrestsLeft: WRONG_ARREST_LIMIT, chargeAt: 0, carryingPlayer: null,
+      wrongArrests: 0, arrestsLeft: ARRESTS_PER_ROUND, chargeAt: 0, carryingPlayer: null,
       carrying: null, detained: 0, cell: null,
       // what is in the three slots, and the keypad digits pinned to the HUD
       items: [], digits: [], itemSel: 0,
       // blend verbs + the behaviour a guard can actually see
       posture: 'stand', stroll: false, jumpT: 0, seat: null, flowDot: 1, againstFlow: false,
-      stats: { banked: 0, value: 0, arrests: 0, found: 0, restored: 0, photos: 0, forgeriesMade: 0 }
+      stats: { banked: 0, arrests: 0, found: 0, photos: 0, forgeriesMade: 0 }
     }
     this.players.set(id, p)
     if (!this.hostId) this.hostId = id
@@ -126,9 +144,17 @@ export class Room {
 
   removePlayer(id) {
     const p = this.players.get(id)
-    if (p && p.carrying) {
-      const paint = this.paintings.get(p.carrying)
-      if (paint) { paint.state = 'original'; paint.exposed = false }
+    if (p) {
+      // a guard who leaves drops whoever they were carrying; nobody is stuck
+      // over a shoulder forever because the tab closed
+      if (p.carryingPlayer) {
+        const held = this.players.get(p.carryingPlayer)
+        if (held) { held.carriedBy = null; held.detained = 0 }
+      }
+      if (p.carrying) {
+        const paint = this.paintings.get(p.carrying)
+        if (paint) { paint.state = 'original'; paint.exposed = false }
+      }
     }
     this.players.delete(id)
     if (this.hostId === id) {
@@ -138,21 +164,89 @@ export class Room {
     if (this.players.size === 0) this.state = 'empty'
   }
 
-  setTeam(id, team) {
+  /**
+   * Nobody picks their own side. The host is the only person who may pin a role
+   * for somebody - and only in the lobby, before the deal.
+   */
+  setTeam(id, team, byId) {
     const p = this.players.get(id)
-    if (!p || this.state !== 'lobby') return
-    if (team !== 'thief' && team !== 'security') return
+    if (!p || this.state !== 'lobby') return { error: 'Not in the lobby' }
+    if (team !== 'thief' && team !== 'security') return { error: 'No such team' }
+    if (!this.fixedRoles && byId !== this.hostId) return { error: 'Only the host sets roles' }
     p.team = team
     const spawns = SPAWNS[team]
     const s = spawns[Math.floor(Math.random() * spawns.length)]
     p.x = s[0]; p.z = s[1]
+    return { ok: true }
   }
 
-  setColor(id, index) {
+  /**
+   * Deal the roles, once per round, the way the reference does it.
+   *
+   * - the host's guard count is honoured (1..3), but never so many that the
+   *   thieves are outnumbered: the reference's own presets run one guard at
+   *   two to three players and never more guards than thieves;
+   * - everyone else is a thief, so on an odd count the extra player is a thief;
+   * - the order is shuffled, so the same lobby gets a different deal each round;
+   * - a player who joined while the room sat in the lobby is dealt like
+   *   everybody else, and one who joins after the deal waits for the next round
+   *   (the room refuses joins once it is playing).
+   */
+  dealRoles() {
+    if (this.fixedRoles) return this.deal
+    const ids = [...this.players.keys()]
+    for (let i = ids.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1))
+      const t = ids[i]; ids[i] = ids[j]; ids[j] = t
+    }
+    const n = ids.length
+    const wantGuards = Math.max(1, Math.min(3, Math.round(Number(this.settings.guards) || 1)))
+    const guards = Math.max(1, Math.min(Math.floor((n - 1) / 2), wantGuards))
+    const thieves = n - guards
+    ids.forEach((pid, i) => {
+      const p = this.players.get(pid)
+      if (p) p.team = i < thieves ? 'thief' : 'security'
+    })
+    this.deal = { thieves, guards }
+    this.dealColours()
+    return this.deal
+  }
+
+  /**
+   * Colours are dealt like roles: random, not chosen. The host may re-pin one.
+   */
+  setColor(id, index, byId) {
     const p = this.players.get(id)
-    if (!p || this.state !== 'lobby') return
+    if (!p || this.state !== 'lobby') return { error: 'Not in the lobby' }
+    if (!this.fixedRoles && byId !== this.hostId) return { error: 'Only the host sets colours' }
     const i = Math.max(0, Math.min(COLORS.length - 1, index | 0))
     p.colorIndex = i; p.color = COLORS[i]
+    return { ok: true }
+  }
+
+  /** One button that rolls the whole lobby: roles and colours, together. */
+  randomise(byId) {
+    if (byId !== this.hostId) return { error: 'Only the host deals' }
+    if (this.state === 'playing') return { error: 'The round already started' }
+    this.dealRoles()
+    this.dealColours()
+    this.pushEvent({ type: 'deal', deal: this.deal })
+    return { ok: true, deal: this.deal }
+  }
+
+  /** Colours are part of the deal: everyone gets one, nobody chooses it. */
+  dealColours() {
+    const ids = [...this.players.keys()]
+    for (let i = ids.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1))
+      const t = ids[i]; ids[i] = ids[j]; ids[j] = t
+    }
+    ids.forEach((pid, i) => {
+      const p = this.players.get(pid)
+      if (!p) return
+      p.colorIndex = i % COLORS.length
+      p.color = COLORS[p.colorIndex]
+    })
   }
 
   setReady(id, ready) {
@@ -162,13 +256,11 @@ export class Room {
 
   start(id) {
     if (id !== this.hostId) return { error: 'Only the host can start the match' }
-    const thieves = [...this.players.values()].filter(p => p.team === 'thief').length
-    const sec = [...this.players.values()].filter(p => p.team === 'security').length
-    if (thieves < 1) return { error: 'Need at least one thief' }
-    if (sec < 1) return { error: 'Need at least one security officer' }
+    if (this.players.size < 2) return { error: 'A heist needs at least two players' }
+    this.dealRoles()
     this.resetRound()
     this.state = 'playing'
-    this.pushEvent({ type: 'start' })
+    this.pushEvent({ type: 'start', deal: this.deal })
     return {}
   }
 
@@ -185,15 +277,16 @@ export class Room {
     this.spawnCrowd()
     this.resetItems()
     this.timeLeft = this.duration
-    this.scores = { thieves: 0, security: 0 }   // thieves: paintings delivered
+    this.scores = { thieves: 0, security: 0 }
     this.winner = null
-    for (const [pid] of this.paintings) this.paintings.set(pid, { id: pid, state: 'original', exposed: false, fakeQuality: 0 })
+    for (const [pid] of this.paintings) this.paintings.set(pid, this.freshPainting(pid))
     this.loose = []
     for (const p of this.players.values()) {
       p.exposedAt = 0; p.photos = []; p.forgeries = {}; p.cut = {}; p.carrying = null; p.detained = 0; p.cell = null
-      p.wrongArrests = 0; p.arrestsLeft = WRONG_ARREST_LIMIT; p.carryingPlayer = null
+      p.wrongArrests = 0; p.arrestsLeft = ARRESTS_PER_ROUND; p.carryingPlayer = null; p.carriedBy = null
       p.items = []; p.digits = []; p.itemSel = 0
-      p.stats = { banked: 0, value: 0, arrests: 0, found: 0, restored: 0, photos: 0, forgeriesMade: 0 }
+      // paintings are counted, not scored: parity took the values out
+      p.stats = { banked: 0, arrests: 0, found: 0, photos: 0, forgeriesMade: 0 }
       const spawns = SPAWNS[p.team] || SPAWNS.thief
       const s = spawns[Math.floor(Math.random() * spawns.length)]
       p.x = s[0]; p.z = s[1]
@@ -345,11 +438,15 @@ export class Room {
     if (id !== this.hostId) return { error: 'Only the host sets the round rules' }
     if (this.state === 'playing') return { error: 'The round already started' }
     const st = this.settings
-    for (const k of ['minutes', 'paintings', 'guards', 'forgeryThreshold']) {
+    for (const k of ['minutes', 'paintings', 'forgeryThreshold']) {
       if (patch[k] !== undefined) st[k] = Math.max(1, Math.min(60, Math.round(Number(patch[k]) || st[k])))
     }
+    // the host sets how many guards the gallery runs: the reference's own rule
+    if (patch.guards !== undefined) {
+      const max = Math.max(1, Math.min(3, this.players.size - 1))
+      st.guards = Math.max(1, Math.min(max, Math.round(Number(patch.guards) || st.guards)))
+    }
     if (patch.cutDifficulty === 'easy' || patch.cutDifficulty === 'hard') st.cutDifficulty = patch.cutDifficulty
-    if (typeof patch.showItems === 'boolean') st.showItems = patch.showItems
     this.duration = st.minutes * 60
     this.timeLeft = this.duration
     this.targetCount = st.paintings
@@ -429,7 +526,7 @@ export class Room {
       const q = p.forgeries[paint.id]
       if (q === undefined) return { error: 'You have no forgery for this one' }
       delete p.forgeries[paint.id]
-      st.state = 'fake'; st.fakeQuality = q; st.exposed = false
+      st.state = 'fake'; st.fakeQuality = q; st.exposed = false; st.fakeSeenBy = []
       p.exposedAt = now
       p.lastAction = now
       this.pushEvent({ type: 'tape', id, painting: paint.id, quality: q })
@@ -508,6 +605,30 @@ export class Room {
       p.lastAction = now
       this.pushEvent({ type: 'pickup', id, painting: roll.painting })
       res = { ok: true, carrying: roll.painting }
+    } else if (kind === 'examine') {
+      // [E] EXAMINE THE PAINTING. A guard who stands at a frame can read the
+      // canvas: rough brushwork means a forgery, a bare frame means the
+      // original is already gone. It is the security role's whole job, and the
+      // verdict is private to the guard who looked.
+      if (p.team !== 'security') return { error: 'Only security examines the works' }
+      const paint = this.nearestPainting(p, EXAMINE_RANGE)
+      if (!paint) return { error: 'No painting in reach' }
+      const st = this.paintings.get(paint.id)
+      p.lastAction = now
+      let verdict
+      if (st.state === 'fake') {
+        verdict = 'fake'
+        if (!st.fakeSeenBy.includes(id)) st.fakeSeenBy.push(id)
+        p.stats.found++
+      } else if (st.state === 'cut') {
+        verdict = 'empty'
+      } else if (st.state === 'stolen') {
+        verdict = 'gone'
+      } else {
+        verdict = 'original'
+      }
+      this.pushEvent({ type: 'examine', id, painting: paint.id, verdict, quality: st.fakeQuality })
+      res = { ok: true, verdict, painting: paint.id }
     } else if (kind === 'arrest') {
       if (p.team !== 'security') return { error: 'Only security makes arrests' }
       // a visitor in the crowd is fair game to grab, and grabbing the wrong
@@ -536,7 +657,8 @@ export class Room {
       p.arrestsLeft = Math.max(0, p.arrestsLeft - 1)
       p.carryingPlayer = target.id
       target.carriedBy = p.id
-      target.detained = DETAIN_TIME
+      target.detained = 1
+      target.jailed = false
       target.ix = 0; target.iz = 0
       this.pushEvent({ type: 'arrest', id: p.id, target: target.id, x: target.x, z: target.z })
       p.lastAction = now
@@ -548,11 +670,13 @@ export class Room {
       if (dist(p.x, p.z, CELL.x, CELL.z) > CELL.r) return { error: 'Get them to the cell first' }
       carried.detained = CELL_TIME
       carried.carriedBy = null
+      carried.ix = 0; carried.iz = 0
       p.carryingPlayer = null
       carried.x = CELL.x; carried.z = CELL.z
       carried.ix = 0; carried.iz = 0
       carried.cell = this.newCellPuzzle(carried)   // the puzzle on the cell wall
       p.stats.arrests++
+      this.scores.security = (this.scores.security || 0) + 1
       this.pushEvent({ type: 'lockup', id: p.id, target: carried.id, x: CELL.x, z: CELL.z })
       p.lastAction = now
       res = { ok: true }
@@ -573,7 +697,6 @@ export class Room {
       mate.ix = 0; mate.iz = 0
       p.chargeAt = now
       p.lastAction = now
-      this.pushEvent({ type: 'free', id: p.id, target: mate.id, x: mate.x, z: mate.z })
       res = { ok: true }
     } else if (kind === 'search') {
       // opening a drawer is a world action, not a private one: once it is open
@@ -635,8 +758,22 @@ export class Room {
     return res
   }
 
+  /**
+   * Who is in the cell right now, for the round's win check and for the cell
+   * screen. Derived from where a held player actually is, so any release path -
+   * the fallback timer, the cell puzzle, a teammate's charge - frees them here
+   * the moment it clears `detained`. Nothing has to remember to tell us.
+   */
+  isJailed(p) {
+    return p.detained > 0 && !p.carriedBy && dist(p.x, p.z, CELL.x, CELL.z) < CELL.r + 0.25
+  }
+
+  jailedThieves() {
+    return [...this.players.values()].filter(p => p.team === 'thief' && this.isJailed(p))
+  }
+
   wrongArrest(officer, who) {
-    officer.arrestsLeft = Math.max(0, (officer.arrestsLeft ?? WRONG_ARREST_LIMIT) - 1)
+    officer.arrestsLeft = Math.max(0, (officer.arrestsLeft ?? ARRESTS_PER_ROUND) - 1)
     officer.wrongArrests = (officer.wrongArrests || 0) + 1
     this.pushEvent({ type: 'wrong-arrest', id: officer.id, who, count: officer.wrongArrests, x: officer.x, z: officer.z })
     if (officer.wrongArrests >= WRONG_ARREST_LIMIT) {
@@ -782,11 +919,14 @@ export class Room {
     stepCrowd(this.crowd, dt)
 
     if (!this.winner) {
+      // Thieves win by getting the target number of paintings out of the
+      // building. Security wins by jailing every thief - the reference's
+      // documented win - or by holding the gallery until the clock runs out
+      // with the collection still on the walls.
       const delivered = this.scores.thieves || 0
-      const left = [...this.paintings.values()].filter(x => x.state === 'original' || x.state === 'cut').length
-      const carried = [...this.players.values()].filter(p => p.carrying).length
+      const thieves = [...this.players.values()].filter(p => p.team === 'thief')
       if (delivered >= this.targetCount) this.end('thieves')
-      else if (delivered + left + carried < this.targetCount) this.end('security')
+      else if (thieves.length > 0 && thieves.every(p => this.isJailed(p))) this.end('security')
       else if (this.timeLeft <= 0) this.end('security')
     }
   }
@@ -794,13 +934,12 @@ export class Room {
   bank(p, at) {
     const paint = PAINTINGS.find(x => x.id === p.carrying)
     const st = this.paintings.get(p.carrying)
-    if (!paint || !st) { p.carrying = null; return }
+    if (!st) { p.carrying = null; return }
     st.state = 'stolen'; st.exposed = false
     this.scores.thieves = (this.scores.thieves || 0) + 1
     p.stats.banked++
-    p.stats.value += paint.value
     p.carrying = null
-    this.pushEvent({ type: 'bank', id: p.id, painting: paint.id, value: paint.value, at: at || null })
+    this.pushEvent({ type: 'bank', id: p.id, painting: paint.id, at: at || null })
   }
 
   /**
@@ -851,6 +990,7 @@ export class Room {
       duration: this.duration,
       target: this.targetCount,
       settings: this.settings,
+      deal: this.deal,
       scores: this.scores,
       winner: this.winner,
       players: [...this.players.values()].map(p => ({
@@ -859,8 +999,9 @@ export class Room {
         yaw: Math.round(p.yaw * 100) / 100, moving: p.moving, run: p.run,
         ready: p.ready,
         exposed: !!p.carrying || (Date.now() - p.exposedAt) < EXPOSED_MS,
-        wrongArrests: p.wrongArrests || 0, arrestsLeft: p.arrestsLeft ?? WRONG_ARREST_LIMIT,
+        wrongArrests: p.wrongArrests || 0, arrestsLeft: p.arrestsLeft ?? ARRESTS_PER_ROUND,
         carryingPlayer: p.carryingPlayer || null, carriedBy: p.carriedBy || null,
+        carrying: p.carrying, detained: p.detained > 0 ? 1 : 0, jailed: this.isJailed(p),
         carrying: p.carrying, detained: Math.round(p.detained * 10) / 10,
         cell: p.cell ? {
           tiles: p.cell.tiles.slice(), blank: p.cell.blank,

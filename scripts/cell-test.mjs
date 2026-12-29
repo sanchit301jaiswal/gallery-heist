@@ -13,7 +13,7 @@ const tick = (room, n = 1, dt = 0.05) => { for (let i = 0; i < n; i++) room.tick
 const act = (room, id, msg) => { const p = room.players.get(id); p.lastAction = 0; return room.act(id, msg) }
 
 function room3() {
-  const r = new Room('CELL01')
+  const r = new Room('CELL01', { roles: 'fixed' })
   r.addPlayer('t1', 'Tia'); r.addPlayer('c1', 'Omar'); r.addPlayer('t2', 'Riya')
   r.setTeam('c1', 'security'); r.setTeam('t1', 'thief'); r.setTeam('t2', 'thief')
   r.start('t1')

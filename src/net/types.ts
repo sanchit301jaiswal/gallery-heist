@@ -26,9 +26,12 @@ export interface PlayerView {
   carryingPlayer: string | null
   carriedBy: string | null
   carrying: string | null
+  /** held: 1 while carried or locked up, 0 when free */
   detained: number
   /** the cell escape puzzle, when security has locked this player up */
   cell: CellView | null
+  /** in the cell, waiting for a teammate or the lock puzzle */
+  jailed: boolean
   photos: number
   forgeries: number
   /** what is in the three slots, in order (item type ids) */
@@ -101,6 +104,8 @@ export interface PaintingView {
   state: 'original' | 'cut' | 'fake' | 'stolen'
   exposed: boolean
   fakeQuality: number
+  /** guards who have examined this frame and read the brushwork */
+  fakeSeenBy: string[]
 }
 
 /** A rolled canvas out of its frame, lying on the floor where it landed */
@@ -115,8 +120,10 @@ export interface Snapshot {
   hostId: string | null
   settings?: {
     minutes: number; paintings: number; guards: number; forgeryThreshold: number
-    cutDifficulty: 'easy' | 'hard'; showItems: boolean
+    cutDifficulty: 'easy' | 'hard'
   }
+  /** how the roles came out of the deal this round */
+  deal?: { thieves: number; guards: number } | null
   code: string
   timeLeft: number
   duration: number
@@ -185,8 +192,8 @@ export interface Transport {
   joinRoom(code: string, name: string): void
   rejoinRoom(code: string, id: string): void
   leaveRoom(): void
-  setTeam(team: 'thief' | 'security'): void
-  setColor(index: number): void
+  setColor(index: number, target?: string): void
+  randomise(): void
   setReady(ready: boolean): void
   startMatch(): void
   rematch(): void

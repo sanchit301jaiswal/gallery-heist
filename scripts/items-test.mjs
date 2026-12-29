@@ -19,7 +19,7 @@ function walk(x, z, dx, dz, open = null, steps = 30) {
   return p
 }
 
-const room = new Room('TST')
+const room = new Room('TST', { roles: 'fixed' })
 const A = room.addPlayer('a', 'Ash').player
 const B = room.addPlayer('b', 'Bo').player
 const C = room.addPlayer('c', 'Cy').player

@@ -345,7 +345,7 @@ function Controller({
 }
 
 /* ------------------------------------------------------------ interaction */
-const DURATION: Record<string, number> = { photo: 1.6, cut: 2.8, tape: 2.2, arrest: 0 }
+const DURATION: Record<string, number> = { photo: 1.6, cut: 2.8, tape: 2.2, arrest: 0, examine: 1.8 }
 
 // paintings carry [x,y,z]; benches and other props carry [x,z]
 function flatZ(pos: number[]) { return pos.length > 2 ? pos[2] : pos[1] }
@@ -486,6 +486,13 @@ function pickTarget(p: PlayerView, snap: Snapshot): Target | null {
   if (thief && thief.o.exposed) {
     return { kind: 'arrest', targetId: thief.o.id, label: `Arrest ${thief.o.name}`, hint: 'press E' }
   }
+  // [E] EXAMINE THE PAINTING. Walk up to a frame and read the canvas: rough
+  // brushwork means a forgery, a bare frame means the original has already
+  // gone. This is the security role's whole job.
+  const frame = nearest(PAINTINGS as any[], x, z, 3.1)
+  if (frame) {
+    return { kind: 'examine', id: (frame as any).id, label: 'EXAMINE THE PAINTING', hint: 'hold E · read the brushwork' }
+  }
   return null
 }
 
@@ -615,6 +622,7 @@ function Interactor({ playerPos }: { playerPos: React.MutableRefObject<{ x: numb
         if (tt2.kind === 'photo') { net.sendAction('photo', {}); sfx.shutter() }
         else if (tt2.kind === 'cut') { net.sendAction('cut', {}); sfx.pick() }
         else if (tt2.kind === 'tape') { net.sendAction('tape', {}); sfx.pick() }
+        else if (tt2.kind === 'examine') { net.sendAction('examine', {}); sfx.click() }
       }
     } else {
       interaction.progress = 0
@@ -658,7 +666,7 @@ function Contents({ q, myTeam, paintings }: { q: Quality; myTeam: 'thief' | 'sec
       <fog attach="fog" args={['#dcc9a8', 34, 120]} />
       <Lights q={q} />
       <Env q={q} />
-      <Museum q={q} paintings={paintings} myTeam={myTeam} playerPos={playerPos} />
+      <Museum q={q} paintings={paintings} myTeam={myTeam} myId={live.myId} playerPos={playerPos} />
       <VanScene />
       {snap && <ItemWorld snap={snap} sig={itemSig} />}
       {ids.map(id => {

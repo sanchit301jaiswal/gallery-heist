@@ -173,8 +173,8 @@ export class PeerTransport implements Transport {
         this.broadcastState()
         break
       }
-      case 'team': if (id) { this.room.setTeam(id, m.team); this.broadcastState() } break
-      case 'color': if (id) { this.room.setColor(id, m.index); this.broadcastState() } break
+      case 'color': if (id) { this.room.setColor(m.target || id, m.index, id); this.broadcastState() } break
+      case 'randomise': if (id) this.reply(conn, this.room.randomise(id)); break
       case 'ready': if (id) { this.room.setReady(id, m.ready); this.broadcastState() } break
       case 'settings': if (id) { this.reply(conn, this.room.setSettings(id, m)); this.broadcastState() } break
       case 'start': if (id) this.reply(conn, this.room.start(id)); break
@@ -468,11 +468,16 @@ export class PeerTransport implements Transport {
     this.emit({ kind: 'status', status: 'disconnected' })
   }
 
-  setTeam(team: 'thief' | 'security') {
-    this.hostOrSend({ t: 'team', team }, () => { this.room?.setTeam(this.myId, team); this.broadcastState() })
+  setColor(index: number, target?: string) {
+    const t = target || this.myId
+    this.hostOrSend({ t: 'color', index, target: t }, () => { this.room?.setColor(t, index, this.myId); this.broadcastState() })
   }
-  setColor(index: number) {
-    this.hostOrSend({ t: 'color', index }, () => { this.room?.setColor(this.myId, index); this.broadcastState() })
+  randomise() {
+    this.hostOrSend({ t: 'randomise' }, () => {
+      const res = this.room?.randomise(this.myId)
+      if (res?.error) this.emit({ kind: 'err', message: res.error })
+      else this.broadcastState()
+    })
   }
   setReady(ready: boolean) {
     this.hostOrSend({ t: 'ready', ready }, () => { this.room?.setReady(this.myId, ready); this.broadcastState() })

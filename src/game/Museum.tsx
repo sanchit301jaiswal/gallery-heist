@@ -6,7 +6,7 @@ import { WALLS, ROOMS, PAINTINGS, BENCHES, PEDESTALS, CELL } from '../../shared/
 import {
   marbleTexture, woodTexture, plasterTexture, carpetTexture,
   ceilingTexture, artTexture, plaqueTexture, contactShadowTexture,
-  brickTexture, terrazzoTexture
+  brickTexture, terrazzoTexture, brushworkTexture
 } from './textures'
 import type { Quality } from './quality'
 
@@ -290,12 +290,13 @@ function Atrium({ mats, q }: { mats: ReturnType<typeof useMats>; q: Quality }) {
 
 /* -------------------------------------------------------------- paintings */
 function Painting({
-  p, state, exposed, playerPos
-}: { p: any; state: string; exposed: boolean; playerPos: React.MutableRefObject<{ x: number; z: number }> }) {
+  p, state, exposed, seen, playerPos
+}: { p: any; state: string; exposed: boolean; seen: boolean; playerPos: React.MutableRefObject<{ x: number; z: number }> }) {
   const forgeryTag = useMemo(() => labelSprite('FORGERY', '#ff5b5b'), [])
   const nearRef = useRef(0)
   const [w, h] = p.size
   const tex = useMemo(() => artTexture(p.seed, 512, Math.max(256, Math.round((512 * h) / w))), [p.seed, w, h])
+  const brush = useMemo(() => brushworkTexture(p.seed), [p.seed])
   const plaque = useMemo(() => plaqueTexture(p.title, p.artist), [p.title, p.artist])
   const frameMat = useMemo(() => new THREE.MeshStandardMaterial({
     color: '#c9a227', metalness: 1, roughness: 0.28, envMapIntensity: 1.6,
@@ -304,6 +305,11 @@ function Painting({
   const canvasMat = useMemo(() => new THREE.MeshStandardMaterial({
     map: tex, roughness: 0.62, metalness: 0.02, envMapIntensity: 0.35
   }), [tex])
+  // the brushwork only reads from a metre or two away, so it is a plain
+  // overlay whose opacity follows the distance
+  const brushMat = useMemo(() => new THREE.MeshBasicMaterial({
+    map: brush, transparent: true, opacity: 0, depthWrite: false
+  }), [brush])
   const ref = useRef<THREE.Group>(null)
   useFrame((s) => {
     const t = s.clock.elapsedTime
@@ -311,6 +317,9 @@ function Painting({
     const near = d < 4.2
     frameMat.emissiveIntensity = near ? 0.3 + Math.sin(t * 4) * 0.14 : 0
     canvasMat.color.setScalar(state === 'fake' ? 0.88 : 1)
+    // a forgery's brushwork is rough up close: the closer you stand, the more
+    // the strokes and the flat patches give it away
+    brushMat.opacity = state === 'fake' ? Math.max(0, Math.min(1, (2.8 - d) / 1.6)) * 0.6 : 0
   })
 
   return (
@@ -333,8 +342,9 @@ function Painting({
         <boxGeometry args={[w + 0.06, h + 0.06, 0.02]} />
         <meshStandardMaterial color="#5b4318" metalness={0.7} roughness={0.55} />
       </mesh>
-      {/* art or empty frame */}
-      {state === 'stolen' ? (
+      {/* art, or a bare frame: a cut canvas leaves the wall empty, which is the
+          loudest clue in the game */}
+      {state === 'stolen' || state === 'cut' ? (
         <mesh position-z={0.19}>
           <planeGeometry args={[w, h]} />
           <meshStandardMaterial color="#15110d" roughness={0.95} />
@@ -343,6 +353,12 @@ function Painting({
         <mesh position-z={0.19}>
           <planeGeometry args={[w, h]} />
           <primitive object={canvasMat} attach="material" />
+        </mesh>
+      )}
+      {state === 'fake' && (
+        <mesh position-z={0.192}>
+          <planeGeometry args={[w, h]} />
+          <primitive object={brushMat} attach="material" />
         </mesh>
       )}
       {state === 'fake' && exposed && (
@@ -365,7 +381,7 @@ function Painting({
         <sphereGeometry args={[0.045, 8, 8]} />
         <meshBasicMaterial color="#ffe6b0" />
       </mesh>
-      {state === 'fake' && exposed && (
+      {state === 'fake' && seen && (
         <sprite position={[0, h / 2 + 0.62, 0.2]} scale={[0.9, 0.24, 1]}>
           <spriteMaterial map={forgeryTag} transparent depthTest={false} />
         </sprite>
@@ -715,17 +731,18 @@ function Dust() {
 
 /* ---------------------------------------------------------------- museum */
 export function Museum({
-  q, paintings, myTeam, playerPos
+  q, paintings, myTeam, myId, playerPos
 }: {
   q: Quality
-  paintings: { id: string; state: string; exposed: boolean }[]
+  paintings: { id: string; state: string; exposed: boolean; fakeSeenBy?: string[] }[]
   myTeam: 'thief' | 'security' | null
+  myId: string
   playerPos: React.MutableRefObject<{ x: number; z: number }>
 }) {
   const mats = useMats(q)
   const base = useMemo(() => terrazzoTexture(11), [])
   const stateOf = useMemo(() => {
-    const m = new Map<string, { state: string; exposed: boolean }>()
+    const m = new Map<string, { state: string; exposed: boolean; fakeSeenBy?: string[] }>()
     for (const p of paintings) m.set(p.id, p)
     return m
   }, [paintings])
@@ -780,7 +797,8 @@ export function Museum({
 
       {PAINTINGS.map((p: any) => {
         const st = stateOf.get(p.id)
-        return <Painting key={p.id} p={p} state={st?.state || 'original'} exposed={!!st?.exposed} playerPos={playerPos} />
+        return <Painting key={p.id} p={p} state={st?.state || 'original'} exposed={!!st?.exposed}
+          seen={!!st?.fakeSeenBy?.includes(myId)} playerPos={playerPos} />
       })}
 
       {BENCHES.map((b: any) => <Bench key={b.id} b={b} mats={mats} />)}
