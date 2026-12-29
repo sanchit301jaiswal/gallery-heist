@@ -140,6 +140,35 @@ export const BENCH_SEATS = VISITOR_BENCHES.flatMap(b => {
   }))
 })
 
+// --- the getaway van -------------------------------------------------------
+// A real vehicle, parked across the South Gallery with its cargo doors open
+// toward the atrium. The rolled canvas has to go through that opening: walking
+// it in works, because the bay mouth is an arm's length past the bumper, and
+// throwing it in is the ranged option for when a guard is on you. The bay mouth
+// below is the single source of truth for the model, the server's ballistics
+// and the client's aim preview.
+export const VAN = {
+  x: 0,
+  rear: 13.0,        // the open end of the cargo bay, facing the doorway
+  front: 18.4,
+  halfW: 1.16,
+  roof: 2.32,
+  floor: 0.42,
+  bay: { x: 0, z: 13.0, halfW: 0.92, y0: 0.42, y1: 1.80 },
+  loadRange: 1.45    // close enough to set the roll down inside the bay
+}
+
+export const THROW = {
+  reach: 7.5,        // how close you must be to throw at the van at all
+  chargeTime: 1.1,   // seconds of holding E for a full-power throw
+  dropTap: 0.14,     // a tap shorter than this sets the roll down instead
+  minSpeed: 4.2,
+  maxSpeed: 12.5,
+  elevation: 0.4363, // launch angle above the horizon, radians (25 deg)
+  gravity: 18,
+  handY: 1.45
+}
+
 // --- props (collidable) ----------------------------------------------------
 export const PEDESTALS = [
   { id: 's1', pos: [0, 0], size: [2.2, 2.2], kind: 'grand' },
@@ -175,7 +204,12 @@ export const COLLIDERS = [
     const w = quarter ? VISITOR_BENCH_SIZE[1] : VISITOR_BENCH_SIZE[0]
     const d = quarter ? VISITOR_BENCH_SIZE[0] : VISITOR_BENCH_SIZE[1]
     return { ...box(b.pos[0], b.pos[1], w, d), h: 0.9 }
-  })
+  }),
+  // the getaway van: a solid body, so the only way in is the open cargo doors
+  {
+    ...box(VAN.x, (VAN.rear + VAN.front) / 2, VAN.halfW * 2, VAN.front - VAN.rear),
+    h: VAN.roof
+  }
 ]
 
 // --- spawns ----------------------------------------------------------------
@@ -185,9 +219,43 @@ export const SPAWNS = {
   spectator: [[0, 0]]
 }
 
-// The way out is the entrance the thieves came in by, at the south doorway.
-// It must NOT overlap the south wall paintings, or a swap would bank instantly.
-export const ESCAPE = { x: 0, z: 11.8, r: 2.4 }
+// The way out is the van at the south doorway, where the thieves came in.
+// ESCAPE is the delivery point itself: the open mouth of the cargo bay.
+export const ESCAPE = { x: VAN.bay.x, z: VAN.bay.z, r: VAN.loadRange }
+
+/**
+ * Where a thrown roll goes. One function, used by the server (authoritative)
+ * and by the client (the aim preview), so what the preview shows is what the
+ * roll does. Returns the floor landing point, the point where the path crosses
+ * the cargo-bay mouth when it goes in, and a sampled arc for the preview.
+ */
+export function throwPath(fromX, fromZ, aimX, aimZ, power) {
+  const p = Math.max(0, Math.min(1, Number(power) || 0))
+  const speed = THROW.minSpeed + p * (THROW.maxSpeed - THROW.minSpeed)
+  const e = THROW.elevation, g = THROW.gravity, y0 = THROW.handY
+  const vh = speed * Math.cos(e)
+  const vy = speed * Math.sin(e)
+  const tLand = (vy + Math.sqrt(vy * vy + 2 * g * y0)) / g
+  const at = (t) => ({ x: fromX + aimX * vh * t, y: y0 + vy * t - 0.5 * g * t * t, z: fromZ + aimZ * vh * t })
+  const land = at(tLand)
+  let cross = null
+  let tEnd = tLand
+  const dz = VAN.bay.z - fromZ
+  if (aimZ > 0.02 && dz > 0) {
+    const tc = dz / (vh * aimZ)
+    if (tc > 0 && tc <= tLand) {
+      const pt = at(tc)
+      if (Math.abs(pt.x - VAN.bay.x) <= VAN.bay.halfW && pt.y >= VAN.bay.y0 && pt.y <= VAN.bay.y1) {
+        cross = pt
+        tEnd = tc
+      }
+    }
+  }
+  const pts = []
+  const N = 18
+  for (let i = 0; i <= N; i++) pts.push(at((tEnd * i) / N))
+  return { land, cross, banked: !!cross, pts, speed }
+}
 // the holding cell at the north end: a guard carries a suspect here to lock them up
 export const CELL = { x: 0, z: -24.5, r: 3.4 }
 

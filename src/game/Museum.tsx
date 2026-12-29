@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 // @ts-ignore - shared plain-JS module used by both client and server
-import { WALLS, ROOMS, PAINTINGS, BENCHES, PEDESTALS, ESCAPE, CELL } from '../../shared/world.js'
+import { WALLS, ROOMS, PAINTINGS, BENCHES, PEDESTALS, CELL } from '../../shared/world.js'
 import {
   marbleTexture, woodTexture, plasterTexture, carpetTexture,
   ceilingTexture, artTexture, plaqueTexture, contactShadowTexture,
@@ -713,32 +713,6 @@ function Dust() {
   )
 }
 
-function EscapeZone() {
-  const ref = useRef<THREE.Mesh>(null)
-  useFrame((s) => {
-    const t = s.clock.elapsedTime
-    if (ref.current) {
-      const m = ref.current.material as THREE.MeshBasicMaterial
-      m.opacity = 0.25 + Math.sin(t * 2) * 0.1
-    }
-  })
-  return (
-    <group position={[ESCAPE.x, 0.02, ESCAPE.z]}>
-      <mesh ref={ref} rotation-x={-Math.PI / 2}>
-        <ringGeometry args={[ESCAPE.r - 0.35, ESCAPE.r, 48]} />
-        <meshBasicMaterial color="#38d9c0" transparent opacity={0.3} depthWrite={false} />
-      </mesh>
-      <mesh rotation-x={-Math.PI / 2}>
-        <circleGeometry args={[ESCAPE.r - 0.35, 40]} />
-        <meshBasicMaterial color="#1c6f66" transparent opacity={0.12} depthWrite={false} />
-      </mesh>
-      <sprite position={[0, 1.1, 0]} scale={[1.7, 0.46, 1]}>
-        <spriteMaterial map={useMemo(() => labelSprite('EXIT', '#6ef2d8'), [])} transparent depthTest={false} />
-      </sprite>
-    </group>
-  )
-}
-
 /* ---------------------------------------------------------------- museum */
 export function Museum({
   q, paintings, myTeam, playerPos
@@ -817,7 +791,6 @@ export function Museum({
         </mesh>
       ))}
 
-      {myTeam === 'thief' && <EscapeZone />}
       {q.dust && <Dust />}
     </group>
   )

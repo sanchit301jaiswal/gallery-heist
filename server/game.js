@@ -1,6 +1,7 @@
 import {
-  PAINTINGS, TOTAL_VALUE, BENCHES, SPAWNS, ESCAPE, CELL, PLAYER_RADIUS,
-  WALK_SPEED, RUN_SPEED, STROLL_SPEED, moveTo, dist, GALLERY_OF
+  PAINTINGS, TOTAL_VALUE, BENCHES, SPAWNS, ESCAPE, CELL, VAN, THROW, PLAYER_RADIUS,
+  WALK_SPEED, RUN_SPEED, STROLL_SPEED, moveTo, dist, GALLERY_OF,
+  throwPath, resolveCollision, clampWorld
 } from '../shared/world.js'
 import { createCrowd, stepCrowd, coverAt, flowAt, nearestSeat } from '../shared/crowd.js'
 
@@ -41,6 +42,9 @@ export class Room {
     this.targetCount = this.settings.paintings
     this.target = this.settings.paintings
     this.paintings = new Map(PAINTINGS.map(p => [p.id, { id: p.id, state: 'original', exposed: false, fakeQuality: 0 }]))
+    // rolls that are out of their frames but not in a hand: a dropped or badly
+    // thrown canvas lies on the floor until someone picks it up
+    this.loose = []
     this.scores = { thieves: 0, security: 0 }   // thieves: paintings delivered
     this.winner = null
     // The crowd is deterministic: a seed and a count, and both the server and
@@ -163,6 +167,7 @@ export class Room {
     this.scores = { thieves: 0, security: 0 }   // thieves: paintings delivered
     this.winner = null
     for (const [pid] of this.paintings) this.paintings.set(pid, { id: pid, state: 'original', exposed: false, fakeQuality: 0 })
+    this.loose = []
     for (const p of this.players.values()) {
       p.exposedAt = 0; p.photos = []; p.forgeries = {}; p.cut = {}; p.carrying = null; p.detained = 0
       p.wrongArrests = 0; p.arrestsLeft = WRONG_ARREST_LIMIT; p.carryingPlayer = null
@@ -325,12 +330,69 @@ export class Room {
       this.pushEvent({ type: 'tape', id, painting: paint.id, quality: q })
       res = { ok: true }
     } else if (kind === 'throw') {
+      // A real throw. Where you aim and how hard you throw decide where the
+      // roll goes, and the only place it banks is through the open cargo doors
+      // of the van. The arc comes from the same throwPath the client previews,
+      // so a player who watches the arc sees the truth.
       if (p.team !== 'thief') return { error: 'Only thieves rob the gallery' }
       if (!p.carrying) return { error: 'Your hands are empty' }
-      if (dist(p.x, p.z, ESCAPE.x, ESCAPE.z) > ESCAPE.r) return { error: 'Get to the van first' }
-      this.bank(p)
+      if (dist(p.x, p.z, VAN.bay.x, VAN.bay.z) > THROW.reach) return { error: 'Get closer to the van' }
+      let ax = Number(msg.x) || 0, az = Number(msg.z) || 0
+      const am = Math.hypot(ax, az)
+      if (am < 0.15) return { error: 'Aim at the van' }
+      ax /= am; az /= am
+      const power = Math.max(0, Math.min(1, Number(msg.power) || 0))
+      const path = throwPath(p.x, p.z, ax, az, power)
+      const painting = p.carrying
+      p.lastAction = now
+      p.exposedAt = now          // a thrown canvas is a loud, visible act
+      if (path.banked) {
+        this.bank(p, path.cross)
+        this.pushEvent({ type: 'throw', id, painting, from: { x: p.x, z: p.z }, land: path.cross, banked: true, ax, az, power })
+        res = { ok: true, banked: true }
+      } else {
+        const spot = this.looseSpot(path)
+        this.dropLoose(p, spot, 'miss')
+        this.pushEvent({ type: 'throw', id, painting, from: { x: p.x, z: p.z }, land: spot, banked: false, ax, az, power })
+        res = { ok: true, banked: false, land: spot }
+      }
+    } else if (kind === 'drop') {
+      // set it down where you stand: recoverable, and quiet
+      if (p.team !== 'thief') return { error: 'Only thieves rob the gallery' }
+      if (!p.carrying) return { error: 'Your hands are empty' }
+      const painting = p.carrying
+      let ax = Number(msg.x) || 0, az = Number(msg.z) || 0
+      const am = Math.hypot(ax, az)
+      if (am < 0.15) { ax = Math.sin(p.yaw); az = Math.cos(p.yaw) } else { ax /= am; az /= am }
+      const spot = this.looseSpot({ land: { x: p.x + ax * 0.75, z: p.z + az * 0.75 } })
+      this.dropLoose(p, spot, 'drop')
+      this.pushEvent({ type: 'drop', id, painting, land: spot })
+      p.lastAction = now
+      res = { ok: true, land: spot }
+    } else if (kind === 'load') {
+      // walking it in: stand at the open doors and set the roll down inside
+      if (p.team !== 'thief') return { error: 'Only thieves rob the gallery' }
+      if (!p.carrying) return { error: 'Your hands are empty' }
+      if (dist(p.x, p.z, VAN.bay.x, VAN.bay.z) > VAN.loadRange) return { error: 'Get to the open doors' }
+      this.bank(p, { x: VAN.bay.x, y: 1.0, z: VAN.bay.z + 0.7 })
       p.lastAction = now
       res = { ok: true }
+    } else if (kind === 'pickup') {
+      // a roll on the floor is never lost: walk back and pick it up
+      if (p.team !== 'thief') return { error: 'Only thieves rob the gallery' }
+      if (p.carrying) return { error: 'Your hands are full' }
+      let best = -1, bd = 2.4
+      for (let i = 0; i < this.loose.length; i++) {
+        const r = this.loose[i]
+        const d = dist(p.x, p.z, r.x, r.z)
+        if (d < bd) { bd = d; best = i }
+      }
+      if (best < 0) return { error: 'No roll within reach' }
+      const roll = this.loose.splice(best, 1)[0]
+      p.carrying = roll.painting
+      p.lastAction = now
+      this.pushEvent({ type: 'pickup', id, painting: roll.painting })
+      res = { ok: true, carrying: roll.painting }
     } else if (kind === 'arrest') {
       if (p.team !== 'security') return { error: 'Only security makes arrests' }
       // a visitor in the crowd is fair game to grab, and grabbing the wrong
@@ -491,7 +553,7 @@ export class Room {
     }
   }
 
-  bank(p) {
+  bank(p, at) {
     const paint = PAINTINGS.find(x => x.id === p.carrying)
     const st = this.paintings.get(p.carrying)
     if (!paint || !st) { p.carrying = null; return }
@@ -500,7 +562,37 @@ export class Room {
     p.stats.banked++
     p.stats.value += paint.value
     p.carrying = null
-    this.pushEvent({ type: 'bank', id: p.id, painting: paint.id, value: paint.value })
+    this.pushEvent({ type: 'bank', id: p.id, painting: paint.id, value: paint.value, at: at || null })
+  }
+
+  /**
+   * A roll that leaves the hands without going in the van. It stays on the
+   * board as a pickable object: a miss costs you time and the walk back, not
+   * the painting, because a lost roll would end the round on the spot and take
+   * the decision away from the other seven players.
+   */
+  dropLoose(p, spot, why) {
+    const id = p.carrying
+    if (!id) return
+    p.carrying = null
+    this.loose.push({ painting: id, x: spot.x, z: spot.z, at: Date.now(), why: why || 'drop' })
+  }
+
+  /**
+   * Where a roll that did not go in comes to rest. A throw that clips the van
+   * drops at the bumper rather than teleporting through it, and nothing is
+   * allowed to settle inside a wall where no one could reach it.
+   */
+  looseSpot(path) {
+    let x = path.land.x, z = path.land.z
+    const inBody = Math.abs(x - VAN.x) < VAN.halfW + 0.45 && z > VAN.rear - 0.3 && z < VAN.front + 0.3
+    if (inBody) {
+      z = VAN.rear - 0.6
+      x = Math.max(VAN.x - VAN.halfW, Math.min(VAN.x + VAN.halfW, x))
+    }
+    const cl = clampWorld(x, z)
+    const rc = resolveCollision(cl.x, cl.z, 0.34)
+    return { x: Math.round(rc.x * 100) / 100, z: Math.round(rc.z * 100) / 100 }
   }
 
   end(winner) {
@@ -545,6 +637,8 @@ export class Room {
         stats: p.stats
       })),
       paintings: [...this.paintings.values()],
+      // rolls out of their frames, lying where they were dropped or missed
+      loose: this.loose.map(r => ({ painting: r.painting, x: r.x, z: r.z })),
       // the crowd ships as a seed, not a hundred positions: ~6 KB/s saved per
       // client at 20 Hz, and the visitors animate at full frame rate anyway
       crowd: { seed: this.crowdSeed, count: this.crowd ? this.crowd.count : 0, t: Math.round((this.crowd ? this.crowd.t : 0) * 100) / 100 },

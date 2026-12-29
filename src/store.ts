@@ -1,8 +1,10 @@
 // @ts-ignore
-import { PAINTINGS, ESCAPE, CELL, BENCHES } from '../shared/world.js'
+import { PAINTINGS, ESCAPE, CELL, BENCHES, VAN } from '../shared/world.js'
 import { getTransport } from './net'
 import { shake, flash, pulse, duck as fxDuck } from './game/fx'
 import { sfx, setAmbience } from './game/audio'
+import { launchFlight } from './game/vanFx'
+import { aim } from './game/interact'
 import type { Snapshot, PrivateState, GameEvent, JoinInfo } from './net/types'
 
 export const net = getTransport()
@@ -55,6 +57,8 @@ if (typeof window !== 'undefined') {
   g.net = net
   g.paintings = PAINTINGS
   g.van = ESCAPE
+  g.vanBody = VAN
+  g.aim = aim
   g.cell = CELL
   g.benches = BENCHES
   ;(window as any).__net = net
@@ -110,6 +114,14 @@ function handleEvent(ev: GameEvent) {
       fxDuck(0.6)
       break
     case 'bank': pushToast(`A painting is gone, ${ev.value} pts`, 'bad'); fxDuck(0.8); break
+    case 'throw':
+      launchFlight(ev)
+      if (ev.id === live.myId) pushToast(ev.banked ? 'Roll in the van' : 'The throw missed', ev.banked ? 'good' : 'warn')
+      else if (!ev.banked) pushToast(`${nameOf(ev.id)}'s throw fell short`, 'info')
+      fxDuck(0.4)
+      break
+    case 'drop': if (ev.id === live.myId) pushToast('Roll set down', 'info'); break
+    case 'pickup': if (ev.id === live.myId) pushToast('Roll recovered', 'good'); break
     case 'arrest':
       pushToast(`${nameOf(ev.target)} detained by security`, 'warn')
       if (ev.target === live.myId) { shake(1); pulse(1) } else shake(0.35)

@@ -1,4 +1,4 @@
-export type TargetKind = 'photo' | 'cut' | 'tape' | 'forge' | 'throw' | 'arrest' | 'lockup' | 'charge'
+export type TargetKind = 'photo' | 'cut' | 'tape' | 'forge' | 'throw' | 'load' | 'drop' | 'pickup' | 'arrest' | 'lockup' | 'charge'
 
 export interface Target {
   kind: TargetKind
@@ -13,6 +13,25 @@ export const interaction = {
   progress: 0,
   active: false,
   note: ''
+}
+
+/**
+ * The live aim preview for a charged throw. The client draws exactly what the
+ * server will do with the same inputs, because both call throwPath.
+ */
+export const aim = {
+  active: false,
+  power: 0,
+  banked: false,
+  pts: [] as { x: number; y: number; z: number }[],
+  land: { x: 0, z: 0 }
+}
+
+export function clearAim() {
+  aim.active = false
+  aim.power = 0
+  aim.banked = false
+  aim.pts = []
 }
 
 export function clearInteraction() {

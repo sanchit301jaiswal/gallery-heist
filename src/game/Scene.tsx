@@ -2,8 +2,9 @@ import * as THREE from 'three'
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 // @ts-ignore
-import { PAINTINGS, BENCHES, ESCAPE, CELL, WALK_SPEED, RUN_SPEED, moveTo, segmentBlock, clearanceAt } from '../../shared/world.js'
+import { PAINTINGS, BENCHES, ESCAPE, CELL, VAN, THROW, WALK_SPEED, RUN_SPEED, moveTo, segmentBlock, clearanceAt, throwPath } from '../../shared/world.js'
 import { Museum } from './Museum'
+import { VanScene } from './Van'
 import { Character, type Motion } from './characters'
 import { Crowd } from './crowd'
 import { posture, STROLL_SPEED, JUMP_TIME } from './posture'
@@ -12,7 +13,7 @@ import { nearestSeat } from '../../shared/crowd.js'
 import { envTexture } from './textures'
 import { QUALITY, type Quality, type QualityName } from './quality'
 import { axis, forwardFromYaw, initInput, input, rightFromYaw } from './input'
-import { interaction, clearInteraction, type Target } from './interact'
+import { interaction, clearInteraction, aim, clearAim, type Target } from './interact'
 import { live, myPlayer, net, setForgeOpen, setCutOpen } from '../store'
 import { sfx, setAmbientIntensity } from './audio'
 import { Effects } from './Effects'
@@ -353,9 +354,28 @@ function pickTarget(p: PlayerView, snap: Snapshot): Target | null {
   const dTo = (o: any) => Math.hypot(o.pos[0] - x, flatZ(o.pos) - z)
 
   if (p.team === 'thief') {
-    const atVan = Math.hypot(x - ESCAPE.x, z - ESCAPE.z) < ESCAPE.r + 1.0
-    if (p.carrying && atVan) {
-      return { kind: 'throw', label: 'Throw the roll into the van', hint: 'press E' }
+    // The van offers two ways to deliver, the way the reference game does: walk
+    // the roll to the open doors and set it down, or throw it in from a distance
+    // when a guard is on you. The throw is offered across the whole throwing
+    // range, not from inside a ring, because where you stand and what you aim
+    // at is now the whole skill.
+    const dVan = Math.hypot(x - VAN.bay.x, z - VAN.bay.z)
+    if (p.carrying) {
+      if (dVan <= VAN.loadRange) {
+        return { kind: 'load', label: 'Load the roll into the van', hint: 'press E' }
+      }
+      if (dVan <= THROW.reach) {
+        return { kind: 'throw', label: 'Throw the roll into the van', hint: 'hold E to throw, tap E to drop' }
+      }
+    } else {
+      const rolls = ((snap as any).loose || []) as { x: number; z: number }[]
+      let bestRoll: { x: number; z: number } | null = null
+      let bdRoll = 1.9
+      for (const r of rolls) {
+        const d = Math.hypot(r.x - x, r.z - z)
+        if (d < bdRoll) { bdRoll = d; bestRoll = r }
+      }
+      if (bestRoll) return { kind: 'pickup', label: 'Pick the roll back up', hint: 'press E' }
     }
     const paint = nearest(PAINTINGS as any[], x, z, 3.1)
     const bench = nearest(BENCHES as any[], x, z, 3.3)
@@ -406,6 +426,8 @@ function pickTarget(p: PlayerView, snap: Snapshot): Target | null {
 function Interactor({ playerPos }: { playerPos: React.MutableRefObject<{ x: number; z: number }> }) {
   const timer = useRef({ active: false, t: 0, dur: 1, target: null as Target | null })
   const cooldown = useRef(0)
+  const charging = useRef(false)
+  const charge = useRef(0)
 
   useEffect(() => {
     let last = performance.now()
@@ -415,7 +437,7 @@ function Interactor({ playerPos }: { playerPos: React.MutableRefObject<{ x: numb
     last = now
     const p = myPlayer()
     const snap = live.snap
-    if (!p || !snap) { clearInteraction(); return }
+    if (!p || !snap) { clearInteraction(); clearAim(); charging.current = false; return }
     if (cooldown.current > 0) cooldown.current -= dt
 
     const t = pickTarget(p, snap)
@@ -436,10 +458,16 @@ function Interactor({ playerPos }: { playerPos: React.MutableRefObject<{ x: numb
       }
       if (t.kind === 'lockup') { net.sendAction('lockup', {}); sfx.success(); cooldown.current = 0.6; return }
       if (t.kind === 'charge') { net.sendAction('charge', {}); sfx.alert(); cooldown.current = 0.6; return }
+      if (t.kind === 'load') { net.sendAction('load', {}); sfx.success(); cooldown.current = 0.6; return }
+      if (t.kind === 'pickup') { net.sendAction('pickup', {}); sfx.pick(); cooldown.current = 0.6; return }
       if (t.kind === 'throw') {
-        net.sendAction('throw', {})
-        sfx.success()
-        cooldown.current = 0.6
+        // hold to charge: the arc and its landing spot are drawn live, and the
+        // release decides whether the roll goes in
+        charging.current = true
+        charge.current = 0
+        interaction.active = true
+        interaction.progress = 0
+        sfx.click()
         return
       }
       if (t.kind === 'arrest') {
@@ -450,6 +478,41 @@ function Interactor({ playerPos }: { playerPos: React.MutableRefObject<{ x: numb
       }
       timer.current = { active: true, t: 0, dur: DURATION[t.kind] || 1.5, target: t }
       interaction.active = true
+    }
+
+    // the charged throw: hold to build power, release to throw, tap to drop
+    if (charging.current) {
+      const dVan = Math.hypot(playerPos.current.x - VAN.bay.x, playerPos.current.z - VAN.bay.z)
+      if (!p.carrying || dVan > THROW.reach) {
+        charging.current = false
+        charge.current = 0
+        clearAim()
+        interaction.progress = 0
+        interaction.active = false
+      } else if (input.eHeld) {
+        charge.current = Math.min(THROW.chargeTime, charge.current + dt)
+        const power = charge.current / THROW.chargeTime
+        const f = forwardFromYaw(input.yaw)
+        const path = throwPath(playerPos.current.x, playerPos.current.z, f.x, f.z, power)
+        aim.active = true
+        aim.power = power
+        aim.banked = path.banked
+        aim.pts = path.pts
+        aim.land = path.land
+        interaction.progress = power
+        interaction.active = true
+      } else {
+        const power = charge.current / THROW.chargeTime
+        const f = forwardFromYaw(input.yaw)
+        charging.current = false
+        charge.current = 0
+        clearAim()
+        interaction.progress = 0
+        interaction.active = false
+        if (power < THROW.dropTap) net.sendAction('drop', { x: f.x, z: f.z })
+        else { net.sendAction('throw', { x: f.x, z: f.z, power }); sfx.pick() }
+        cooldown.current = 0.4
+      }
     }
 
     if (timer.current.active) {
@@ -505,6 +568,7 @@ function Contents({ q, myTeam, paintings }: { q: Quality; myTeam: 'thief' | 'sec
       <Lights q={q} />
       <Env q={q} />
       <Museum q={q} paintings={paintings} myTeam={myTeam} playerPos={playerPos} />
+      <VanScene />
       {ids.map(id => {
         const initial = snap!.players.find(p => p.id === id)!
         return <PlayerActor key={id} id={id} initial={initial} />

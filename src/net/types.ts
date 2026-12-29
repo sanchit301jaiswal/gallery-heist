@@ -66,6 +66,9 @@ export interface PaintingView {
   fakeQuality: number
 }
 
+/** A rolled canvas out of its frame, lying on the floor where it landed */
+export interface LooseRoll { painting: string; x: number; z: number }
+
 export interface NpcView {
   id: string; x: number; z: number; yaw: number; moving: boolean; color: string; scale: number
 }
@@ -85,6 +88,8 @@ export interface Snapshot {
   winner: 'thieves' | 'security' | null
   players: PlayerView[]
   paintings: PaintingView[]
+  /** rolls dropped or thrown short: recoverable, never lost */
+  loose: LooseRoll[]
   /** the crowd is deterministic: seed + count + clock is the whole state */
   crowd: CrowdView
   /** kept for older clients; the crowd above replaces it */

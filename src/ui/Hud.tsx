@@ -1,9 +1,9 @@
 import { useMemo } from 'react'
 import { live, toasts, net } from '../store'
-import { interaction } from '../game/interact'
+import { interaction, aim } from '../game/interact'
 import { fx } from '../game/fx'
 // @ts-ignore
-import { PAINTINGS, ROOMS, ESCAPE } from '../../shared/world.js'
+import { PAINTINGS, ROOMS, VAN } from '../../shared/world.js'
 
 function fmt(s: number) {
   const m = Math.floor(s / 60)
@@ -103,7 +103,14 @@ export function Hud() {
             <div className="prompt-label">{t.label}</div>
             <div className="prompt-hint">{t.hint}</div>
             {interaction.active && (
-              <div className="pbar"><div style={{ width: `${interaction.progress * 100}%` }} /></div>
+              <div className={'pbar' + (t.kind === 'throw' ? (aim.banked ? ' in' : ' out') : '')}>
+                <div style={{ width: `${interaction.progress * 100}%` }} />
+              </div>
+            )}
+            {t.kind === 'throw' && interaction.active && (
+              <div className={'prompt-hint ' + (aim.banked ? 'good' : 'warn')}>
+                {Math.round(aim.power * 100)}% power · {aim.banked ? 'goes in' : 'will miss'}
+              </div>
             )}
           </div>
         </div>
@@ -111,8 +118,8 @@ export function Hud() {
 
       {me.carrying && !t && (
         <div className="prompt carry">
-          <div className="prompt-body"><div className="prompt-label">Carry it to the EXIT</div>
-            <div className="prompt-hint">the glowing circle in the South Gallery</div></div>
+          <div className="prompt-body"><div className="prompt-label">Carry it to the van</div>
+            <div className="prompt-hint">the white van at the south doorway</div></div>
         </div>
       )}
 
@@ -161,7 +168,8 @@ function MiniMap() {
         return <rect key={r.id} x={x1} y={z1} width={x2 - x1} height={z2 - z1}
           fill={r.id === 'atrium' ? '#1c1913' : '#171410'} stroke="#3a3327" strokeWidth="0.4" />
       })}
-      <circle cx={ESCAPE.x} cy={ESCAPE.z} r={ESCAPE.r} fill="none" stroke="#38d9c0" strokeWidth="0.5" opacity="0.7" />
+      <rect x={VAN.x - VAN.halfW} y={VAN.rear} width={VAN.halfW * 2} height={VAN.front - VAN.rear}
+        fill="#1d3a36" stroke="#38d9c0" strokeWidth="0.6" opacity="0.9" />
       {PAINTINGS.map((p: any) => {
         const s = st.get(p.id)
         const col = s === 'stolen' ? '#4a2020' : s === 'fake' ? '#c98a2a' : '#7d6a3f'
