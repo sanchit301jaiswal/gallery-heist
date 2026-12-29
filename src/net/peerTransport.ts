@@ -125,6 +125,10 @@ export class PeerTransport implements Transport {
         this.openHost(attempt + 1)
         return
       }
+      // On the host's own peer, peer-unavailable means a guest it was dialling
+      // is gone. The seat grace already covers that, and a red banner reading
+      // "lost its connection" over the win screen is worse than silence.
+      if (type === 'peer-unavailable') return
       this.emit({ kind: 'err', message: type === 'unavailable-id'
         ? 'That room code is taken. Try creating the room again.'
         : 'The room lost its connection to the match service: ' + (type || 'unknown') })
