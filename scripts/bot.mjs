@@ -13,6 +13,8 @@ const team = arg('team', '')
 const joinCode = arg('room', '')
 const moveFor = Number(arg('move', '0'))
 const photo = arg('photo', '') === '1'
+const chase = arg('chase', '') === '1'      // walk at the nearest officer, world space
+const northOfCop = Number(arg('northOfCop', '0'))  // walk to N metres north of the officer, then hold
 
 const socket = io(URL, { transports: ['websocket'] })
 let myId = ''
@@ -51,6 +53,31 @@ let t = 0
 let angle = 0
 const timer = setInterval(() => {
   if (!me) return
+  if (northOfCop) {
+    const snap = globalThis.__snap
+    const cop = (snap?.players || []).find(p => p.team === 'security')
+    if (cop) {
+      const tx = cop.x, tz = cop.z - northOfCop
+      const dx = tx - me.x, dz = tz - me.z
+      const d = Math.hypot(dx, dz)
+      if (d > 1.2) socket.emit('input', { x: dx / d, z: dz / d, yaw: Math.atan2(dx, dz), run: false })
+      else socket.emit('input', { x: 0, z: 0, yaw: Math.atan2(dx, dz), run: false })
+    }
+    return
+  }
+  if (chase) {
+    const snap = globalThis.__snap
+    const cop = (snap?.players || []).filter(p => p.team === 'security' && p.id !== myId)
+      .sort((a, b) => Math.hypot(a.x - me.x, a.z - me.z) - Math.hypot(b.x - me.x, b.z - me.z))[0]
+    if (cop) {
+      const dx = cop.x - me.x, dz = cop.z - me.z
+      const d = Math.hypot(dx, dz)
+      const keep = Number(arg('keep', '3.2'))
+      if (d > keep) socket.emit('input', { x: dx / d, z: dz / d, yaw: Math.atan2(dx, dz), run: false })
+      else socket.emit('input', { x: 0, z: 0, yaw: Math.atan2(dx, dz), run: false })
+    }
+    return
+  }
   angle += 0.12
   const x = Math.cos(angle) * 0.9
   const z = Math.sin(angle) * 0.9

@@ -9,12 +9,14 @@ const COLORS = [
 ]
 const NPC_COLORS = ['#8a7f6d', '#6d7a8a', '#8a6d78', '#7a8a6d', '#6f6a8a', '#8a826d']
 
-const SUSPICIOUS = 25
-// An officer's torch. A beam that falls on a thief marks them and drags the
-// eye to them fast; walls stop it, and a crowd blunts it, so the thief always
-// has something to do about it.
-const TORCH = { range: 9.5, cos: Math.cos(0.40) }
-const DETAIN_TIME = 9
+// Detection is behavioural, the way the reference game does it: there is no
+// meter. A guard can grab you only while you are visibly doing something a
+// visitor would not do - running, jumping, cutting, taping, photographing, or
+// walking around with a rolled canvas in your arms. Five seconds after the last
+// conspicuous act you are just another visitor again.
+const EXPOSED_MS = 5000
+const WRONG_ARREST_LIMIT = 3
+const DETAIN_TIME = 25
 
 let npcSeq = 0
 
@@ -87,8 +89,8 @@ export class Room {
       ready: false, color: COLORS[idx % COLORS.length], colorIndex: idx % COLORS.length,
       x: s[0], z: s[1], yaw: team === 'thief' ? Math.PI : 0,
       ix: 0, iz: 0, run: false, moving: false,
-      suspicion: 0, cover: 0, lastAction: 0, photos: [], forgeries: {},
-      torch: false, lit: false, litBy: null, aimX: 0, aimZ: 1,
+      exposedAt: 0, lastAction: 0, photos: [], forgeries: {}, cut: {},
+      wrongArrests: 0, arrestsLeft: WRONG_ARREST_LIMIT, chargeAt: 0,
       carrying: null, detained: 0,
       stats: { banked: 0, value: 0, arrests: 0, found: 0, restored: 0, photos: 0, forgeriesMade: 0 }
     }
@@ -161,8 +163,8 @@ export class Room {
     this.winner = null
     for (const [pid] of this.paintings) this.paintings.set(pid, { id: pid, state: 'original', exposed: false, fakeQuality: 0 })
     for (const p of this.players.values()) {
-      p.suspicion = 0; p.cover = 0; p.photos = []; p.forgeries = {}; p.carrying = null; p.detained = 0
-      p.torch = false; p.lit = false; p.litBy = null
+      p.exposedAt = 0; p.photos = []; p.forgeries = {}; p.cut = {}; p.carrying = null; p.detained = 0
+      p.wrongArrests = 0; p.arrestsLeft = WRONG_ARREST_LIMIT
       p.stats = { banked: 0, value: 0, arrests: 0, found: 0, restored: 0, photos: 0, forgeriesMade: 0 }
       const spawns = SPAWNS[p.team] || SPAWNS.thief
       const s = spawns[Math.floor(Math.random() * spawns.length)]
@@ -192,13 +194,8 @@ export class Room {
     if (m > 1) { ix /= m; iz /= m }
     p.ix = ix; p.iz = iz
     p.run = !!msg.run
-    p.torch = !!msg.torch
+    if (p.run && (ix || iz)) p.exposedAt = Date.now()   // running is a tell
     if (typeof msg.yaw === 'number' && isFinite(msg.yaw)) p.yaw = msg.yaw
-    if (typeof msg.aimX === 'number' && typeof msg.aimZ === 'number' &&
-        isFinite(msg.aimX) && isFinite(msg.aimZ) && Math.hypot(msg.aimX, msg.aimZ) > 0.2) {
-      const n = Math.hypot(msg.aimX, msg.aimZ)
-      p.aimX = msg.aimX / n; p.aimZ = msg.aimZ / n
-    }
   }
 
   // --- actions -------------------------------------------------------------
@@ -233,7 +230,7 @@ export class Room {
       if (p.photos.includes(paint.id)) return { error: 'You already have that photograph' }
       p.photos.push(paint.id)
       p.stats.photos++
-      p.suspicion = Math.min(100, p.suspicion + 16)
+      p.exposedAt = now            // the shutter is loud
       p.lastAction = now
       this.pushEvent({ type: 'photo', id, painting: paint.id, x: p.x, z: p.z })
       res = { ok: true, painting: paint.id }
@@ -248,7 +245,6 @@ export class Room {
       const q = Math.max(0, Math.min(100, Math.round(Number(msg.quality) || 0)))
       p.forgeries[pid2] = q
       p.stats.forgeriesMade++
-      p.suspicion = Math.min(100, p.suspicion + 9)
       p.lastAction = now
       this.pushEvent({ type: 'forge', id, painting: pid2, quality: q })
       res = { ok: true, quality: q }
@@ -264,69 +260,66 @@ export class Room {
       delete p.forgeries[paint.id]
       st.state = 'fake'; st.fakeQuality = q; st.exposed = false
       p.carrying = paint.id
-      p.suspicion = Math.min(100, p.suspicion + 24)
+      p.exposedAt = now            // cutting the canvas out is loud and slow
       p.lastAction = now
       this.pushEvent({ type: 'swap', id, painting: paint.id })
       res = { ok: true }
-    } else if (kind === 'inspect') {
-      if (p.team !== 'security') return { error: 'Only security inspects the works' }
-      const paint = this.nearestPainting(p, 3.0)
-      if (!paint) return { error: 'No painting in reach' }
-      const st = this.paintings.get(paint.id)
-      p.lastAction = now
-      if (st.state === 'fake' && !st.exposed) {
-        st.exposed = true
-        this.scores.security += 8
-        p.stats.found++
-        p.suspicion = 0
-        this.pushEvent({ type: 'inspect', id, painting: paint.id, fake: true, x: p.x, z: p.z })
-        res = { ok: true, fake: true }
-      } else if (st.state === 'fake') {
-        this.pushEvent({ type: 'inspect', id, painting: paint.id, fake: true, already: true })
-        res = { ok: true, fake: true }
-      } else {
-        this.pushEvent({ type: 'inspect', id, painting: paint.id, fake: false })
-        res = { ok: true, fake: false }
-      }
-    } else if (kind === 'restore') {
-      if (p.team !== 'security') return { error: 'Only security rehangs works' }
-      const paint = this.nearestPainting(p, 3.0)
-      if (!paint) return { error: 'No painting in reach' }
-      const st = this.paintings.get(paint.id)
-      if (st.state !== 'fake') return { error: 'Nothing to restore here' }
-      st.state = 'original'; st.exposed = false; st.fakeQuality = 0
-      // whoever was carrying this one loses it: the original is back on the wall
-      for (const o of this.players.values()) {
-        if (o.carrying === paint.id) o.carrying = null
-      }
-      this.scores.security += 6
-      p.stats.restored++
-      p.lastAction = now
-      this.pushEvent({ type: 'restore', id, painting: paint.id })
-      res = { ok: true }
-    } else if (kind === 'arrest') {
+        } else if (kind === 'arrest') {
       if (p.team !== 'security') return { error: 'Only security makes arrests' }
+      // a visitor in the crowd is fair game to grab, and grabbing the wrong
+      // one is the mistake that panics the gallery
+      if (p.arrestsLeft <= 0) return { error: 'No arrests left' }
+      const npc = this.npcs.find(n => n.id === msg.target)
+      if (npc) {
+        const d = dist(p.x, p.z, npc.x, npc.z)
+        if (d > 3.0) return { error: 'Too far away' }
+        p.lastAction = now
+        this.wrongArrest(p, 'visitor')
+        return { ok: true, wrong: true }
+      }
       const target = this.players.get(msg.target)
       if (!target || target.team !== 'thief') return { error: 'Nothing to arrest there' }
       if (target.detained > 0) return { error: 'They are already detained' }
       const d = dist(p.x, p.z, target.x, target.z)
       if (d > 3.0) return { error: 'Too far away' }
-      const needed = SUSPICIOUS + (target.cover || 0) * 14
-      if (target.suspicion < needed) {
+      const exposed = target.carrying || (now - target.exposedAt) < EXPOSED_MS
+      if (!exposed) {
+        p.lastAction = now
         this.pushEvent({ type: 'arrest-fail', id, target: target.id })
-        return {
-          error: (target.cover || 0) >= 2
-            ? 'Lost in the crowd. Get them away from the visitors first.'
-            : 'Not enough evidence. Watch them a little longer.'
-        }
+        this.wrongArrest(p, 'innocent')
+        return { error: 'They were only looking at the paintings. That one is on you.' }
       }
+      p.arrestsLeft = Math.max(0, p.arrestsLeft - 1)
       this.detain(target, p)
       p.lastAction = now
+      res = { ok: true, arrestsLeft: p.arrestsLeft }
+    } else if (kind === 'charge') {
+      // shoulder-charging the guard carrying a teammate frees them
+      if (p.team !== 'thief') return { error: 'Only thieves charge' }
+      if (now - (p.chargeAt || 0) < 30000) return { error: 'Not ready yet' }
+      const mate = [...this.players.values()].find(o =>
+        o.team === 'thief' && o.id !== p.id && o.detained > 0 && dist(p.x, p.z, o.x, o.z) < 3.2)
+      if (!mate) return { error: 'No one to free here' }
+      mate.detained = 0
+      mate.ix = 0; mate.iz = 0
+      p.chargeAt = now
+      p.lastAction = now
+      this.pushEvent({ type: 'free', id: p.id, target: mate.id, x: mate.x, z: mate.z })
       res = { ok: true }
     } else {
       return { error: 'Unknown action' }
     }
     return res
+  }
+
+  wrongArrest(officer, who) {
+    officer.arrestsLeft = Math.max(0, (officer.arrestsLeft ?? WRONG_ARREST_LIMIT) - 1)
+    officer.wrongArrests = (officer.wrongArrests || 0) + 1
+    this.pushEvent({ type: 'wrong-arrest', id: officer.id, who, count: officer.wrongArrests, x: officer.x, z: officer.z })
+    if (officer.wrongArrests >= WRONG_ARREST_LIMIT) {
+      this.pushEvent({ type: 'fired', id: officer.id })
+      this.end('thieves')
+    }
   }
 
   detain(target, officer) {
@@ -336,7 +329,6 @@ export class Room {
       target.carrying = null
     }
     target.detained = DETAIN_TIME
-    target.suspicion = 0
     target.ix = 0; target.iz = 0
     this.scores.security += 10
     officer.stats.arrests++
@@ -365,48 +357,10 @@ export class Room {
         const spd = p.run ? RUN_SPEED : WALK_SPEED
         const np = moveTo(p.x, p.z, p.ix * spd * dt, p.iz * spd * dt, PLAYER_RADIUS)
         p.x = np.x; p.z = np.z
-        if (p.run && p.team === 'thief') {
-          // running still draws the eye, but a dense crowd muffles it
-          p.suspicion = Math.min(100, p.suspicion + Math.max(0.8, 2.4 - p.cover * 0.5) * dt)
-        }
         p.yaw = Math.atan2(p.ix, p.iz)
       }
-      // A crowd is cover. Count the visitors standing close to this player: the
-      // more bodies around, the harder it is to pick them out of the room.
-      if (p.team === 'thief') {
-        let cover = 0
-        for (const n of this.npcs) if (dist(p.x, p.z, n.x, n.z) < 4.2) cover++
-        p.cover = Math.min(3, cover)
-      } else {
-        p.cover = 0
-      }
-      if (Date.now() - p.lastAction > 6000) {
-        p.suspicion = Math.max(0, p.suspicion - (4 + p.cover * 3.5) * dt)
-      }
-
       if (p.team === 'thief' && p.carrying) {
         if (dist(p.x, p.z, ESCAPE.x, ESCAPE.z) < ESCAPE.r) this.bank(p)
-      }
-    }
-
-    // --- torches ---------------------------------------------------------
-    // Security sweeps the room with a beam. Anyone it lands on is lit: their
-    // suspicion climbs hard, and running while lit is close to a confession.
-    for (const p of this.players.values()) { p.lit = false; p.litBy = null }
-    for (const o of this.players.values()) {
-      if (o.team !== 'security' || !o.torch || o.detained > 0) continue
-      for (const t of this.players.values()) {
-        if (t.team !== 'thief' || t.detained > 0) continue
-        const dx = t.x - o.x, dz = t.z - o.z
-        const d = Math.hypot(dx, dz)
-        if (d > TORCH.range || d < 0.05) continue
-        const facing = (dx * o.aimX + dz * o.aimZ) / d
-        if (facing < TORCH.cos) continue
-        if (segmentBlock(o.x, o.z, t.x, t.z, 0) < 1) continue   // a wall stops the beam
-        t.lit = true; t.litBy = o.id
-        const crowd = 1 - Math.min(0.55, (t.cover || 0) * 0.18)
-        t.suspicion = Math.min(100, t.suspicion + (t.run ? 30 : 15) * crowd * dt)
-        t.lastAction = Date.now()
       }
     }
 
@@ -427,7 +381,6 @@ export class Room {
     p.stats.banked++
     p.stats.value += paint.value
     p.carrying = null
-    p.suspicion = Math.max(0, p.suspicion - 30)
     this.pushEvent({ type: 'bank', id: p.id, painting: paint.id, value: paint.value })
   }
 
@@ -479,8 +432,9 @@ export class Room {
         id: p.id, name: p.name, team: p.team, color: p.color, colorIndex: p.colorIndex,
         x: Math.round(p.x * 100) / 100, z: Math.round(p.z * 100) / 100,
         yaw: Math.round(p.yaw * 100) / 100, moving: p.moving, run: p.run,
-        ready: p.ready, suspicion: Math.round(p.suspicion), cover: p.cover || 0,
-        torch: !!p.torch, lit: !!p.lit, litBy: p.litBy || null,
+        ready: p.ready,
+        exposed: !!p.carrying || (Date.now() - p.exposedAt) < EXPOSED_MS,
+        wrongArrests: p.wrongArrests || 0, arrestsLeft: p.arrestsLeft ?? WRONG_ARREST_LIMIT,
         carrying: p.carrying, detained: Math.round(p.detained * 10) / 10,
         photos: p.photos.length, forgeries: Object.keys(p.forgeries).length,
         stats: p.stats

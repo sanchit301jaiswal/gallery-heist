@@ -200,8 +200,8 @@ export class PeerTransport implements Transport {
       else this.broadcastState()
     })
   }
-  sendInput(x: number, z: number, yaw: number, run: boolean, torch = false, aimX = 0, aimZ = 1) {
-    const msg = { t: 'input', x, z, yaw, run, torch, aimX, aimZ }
+  sendInput(x: number, z: number, yaw: number, run: boolean) {
+    const msg = { t: 'input', x, z, yaw, run }
     if (this.isHost) this.room?.input(this.myId, msg)
     else if (this.conn) this.send(this.conn, msg)
   }

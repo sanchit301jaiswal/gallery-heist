@@ -91,36 +91,13 @@ function PlayerActor({ id, initial }: { id: string; initial: PlayerView }) {
     motion.current.moving = p.moving
     motion.current.run = p.run
     motion.current.detained = p.detained > 0
-    motion.current.suspicion = p.suspicion
+    motion.current.suspicion = p.exposed ? 60 : 0
     motion.current.carrying = !!p.carrying
     return p
   }, initial)
   return (
     <group ref={ref} position={[initial.x, 0, initial.z]} rotation-y={initial.yaw}>
       <Character color={initial.color} team={initial.team} name={initial.name} motion={motion} />
-      <TorchBeam id={id} />
-    </group>
-  )
-}
-
-/**
- * The security torch. It is drawn from the live snapshot, so everyone in the
- * room sees the beam coming, not just the officer holding it. That is the
- * point: a thief should be able to read the light sweeping toward them.
- */
-function TorchBeam({ id }: { id: string }) {
-  const p = live.snap?.players.find(x => x.id === id)
-  if (!p || p.team !== 'security' || !p.torch || p.detained > 0) return null
-  return (
-    <group position={[0, 1.34, 0.1]}>
-      <mesh position={[0, 0, 4.3]} rotation-x={-Math.PI / 2} renderOrder={2}>
-        <coneGeometry args={[3.35, 8.6, 22, 1, true]} />
-        <meshBasicMaterial
-          color="#ffe7b4" transparent opacity={0.10} depthWrite={false}
-          side={THREE.DoubleSide} blending={THREE.AdditiveBlending}
-        />
-      </mesh>
-      <pointLight position={[0, 0, 1.2]} intensity={1.5} distance={7.5} color="#ffe7b4" />
     </group>
   )
 }
@@ -240,7 +217,7 @@ function Controller({
 
       if (now - lastSend.current > 50) {
         lastSend.current = now
-        net.sendInput(moving ? dx : 0, moving ? dz : 0, input.yaw, run, input.torch && myPlayer()?.team === 'security', fwd.x, fwd.z)
+        net.sendInput(moving ? dx : 0, moving ? dz : 0, input.yaw, run)
         const d: any = ((window as any).__dbg ||= { frames: 0, sent: 0 })
         d.sent++
         d.moving = moving; d.lastDx = dx; d.lastDz = dz
@@ -361,7 +338,7 @@ function pickTarget(p: PlayerView, snap: Snapshot): Target | null {
     .map(o => ({ o, d: Math.hypot(o.x - x, o.z - z) }))
     .filter(o => o.d < 3.0)
     .sort((a, b) => a.d - b.d)[0]
-  if (thief && thief.o.suspicion >= 25) {
+  if (thief && thief.o.exposed) {
     return { kind: 'arrest', targetId: thief.o.id, label: `Arrest ${thief.o.name}`, hint: 'press E' }
   }
   const paint = nearest(PAINTINGS as any[], x, z, 3.1)

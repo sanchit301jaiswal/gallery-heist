@@ -20,10 +20,9 @@ export interface PlayerView {
   moving: boolean
   run: boolean
   ready: boolean
-  suspicion: number
-  cover: number
-  torch: boolean
-  lit: boolean
+  exposed: boolean
+  wrongArrests: number
+  arrestsLeft: number
   carrying: string | null
   detained: number
   photos: number
@@ -99,7 +98,7 @@ export interface Transport {
   setReady(ready: boolean): void
   startMatch(): void
   rematch(): void
-  sendInput(x: number, z: number, yaw: number, run: boolean, torch?: boolean, aimX?: number, aimZ?: number): void
+  sendInput(x: number, z: number, yaw: number, run: boolean): void
   sendAction(kind: string, payload?: Record<string, unknown>): void
   on(fn: (e: TransportEvent) => void): () => void
   close(): void

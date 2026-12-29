@@ -402,3 +402,9 @@ input:focus { border-color: rgba(217,180,99,0.7); box-shadow: 0 0 0 3px rgba(217
 .spotted span { font-size: 10px; letter-spacing: 0.14em; color: rgba(255,220,208,0.75); text-transform: uppercase; }
 @keyframes spotPulse { 0%,100% { opacity: 0.82 } 50% { opacity: 1 } }
 .roster .lit { color: #ff9a7a; font-style: normal; margin-right: 6px; }
+
+/* ------------------------------------------------------------ arrests left */
+.arrests { margin-top: 8px; display: flex; align-items: center; gap: 8px; font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--dim); }
+.arrests b { display: inline-flex; gap: 5px; }
+.arrests .cuff { width: 9px; height: 9px; border-radius: 50%; border: 1px solid rgba(255,220,180,0.35); display: inline-block; }
+.arrests .cuff.on { background: #e8c98a; border-color: #e8c98a; box-shadow: 0 0 6px rgba(232,201,138,0.6); }

@@ -42,6 +42,14 @@ export function Hud() {
         <div className={'role ' + me.team}>
           <div className="role-name">{me.team === 'thief' ? 'THIEF' : 'SECURITY'}</div>
           <div className="role-sub">{me.team === 'thief' ? 'get the collection out' : 'keep the collection safe'}</div>
+          {me.team === 'security' && (
+            <div className="arrests">
+              <span>Arrests left</span>
+              <b>{[0, 1, 2].map(i => (
+                <i key={i} className={'cuff' + (i < me.arrestsLeft ? ' on' : '')} />
+              ))}</b>
+            </div>
+          )}
           {me.detained > 0 && <div className="detained">Detained · {me.detained.toFixed(0)}s</div>}
         </div>
 
@@ -49,16 +57,16 @@ export function Hud() {
           {me.team === 'thief' ? (
             <>
               <Obj done={me.photos > 0} text="Photograph a painting" />
-              <Obj done={me.forgeries > 0} text="Forge it at a conservation table" />
-              <Obj done={!!me.carrying} text="Swap the original" />
-              <Obj done={me.stats.banked > 0} text="Carry it out through the EXIT" />
+              <Obj done={me.forgeries > 0} text="Forge a copy by hand" />
+              <Obj done={!!me.carrying} text="Cut the original out" />
+              <Obj done={me.stats.banked > 0} text="Get the roll to the van" />
             </>
           ) : (
             <>
-              <Obj done={me.stats.found > 0} text="Inspect a work and find a forgery" />
-              <Obj done={me.stats.restored > 0} text="Rehang an original" />
-              <Obj done={me.stats.arrests > 0} text="Arrest a suspect" />
-              <Obj done={false} text="Keep the stolen value under target" />
+              <Obj done={me.stats.arrests > 0} text="Grab someone in the act" />
+              <Obj done={false} text="Carry them to the cell" />
+              <Obj done={false} text="Do not grab a visitor" />
+              <Obj done={false} text="Keep the paintings in the frames" />
             </>
           )}
         </div>
@@ -66,8 +74,8 @@ export function Hud() {
         <div className="inv">
           <div className="inv-row"><span>Photographs</span><b>{me.photos}</b></div>
           <div className="inv-row"><span>Forgeries ready</span><b>{me.forgeries}</b></div>
-          {me.team === 'thief' && me.cover > 0 && (
-            <div className="inv-row blend"><span>Blending in</span><b>{me.cover >= 3 ? '●●●' : me.cover >= 2 ? '●●' : '●'}</b></div>
+          {me.team === 'thief' && me.exposed && (
+            <div className="inv-row blend"><span>Drawing eyes</span><b>YES</b></div>
           )}
           {me.carrying && <div className="carry">Carrying a stolen work. Get to the EXIT</div>}
         </div>
@@ -81,7 +89,6 @@ export function Hud() {
               <span className="dot" style={{ background: p.color }} />
               <span className="rn">{p.name}</span>
               <span className="rs">
-                {me.team === 'security' && p.team === 'thief' && p.lit ? <i className="lit">●</i> : null}
                 {p.team === 'thief' ? `${p.stats.value}` : `${p.stats.arrests}⚑`}
               </span>
             </div>
@@ -109,10 +116,6 @@ export function Hud() {
         </div>
       )}
 
-      {me.team === 'thief' && me.lit && (
-        <div className="spotted"><b>SPOTTED</b><span>get out of the light</span></div>
-      )}
-
       <div className="reticle" data-on={t ? '1' : '0'} />
 
       <div className="fx-flash" style={{ opacity: Math.min(0.6, fx.flash * 0.6) }} />
@@ -121,7 +124,7 @@ export function Hud() {
         style={{
           opacity: Math.max(
             Math.min(0.85, fx.pulse * 0.85),
-            me.team === 'thief' ? Math.max(0, (me.suspicion - 30) / 100) * 0.75 : 0
+            me.team === 'thief' && me.exposed ? 0.22 : 0
           )
         }}
       />
@@ -132,7 +135,7 @@ export function Hud() {
 
       <div className="hud-foot">
         <span>{snap.code}</span>
-        <span className="dim">WASD move · Shift sprint · E interact · F torch · Esc frees the mouse</span>
+        <span className="dim">WASD move · Shift sprint · E interact · Esc frees the mouse</span>
         <button className="link tiny" onClick={() => net.leaveRoom()}>leave</button>
       </div>
     </div>
