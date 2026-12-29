@@ -109,5 +109,65 @@ const fresh = () => {
   ok('restore no longer exists', !!b.error, b.error)
 }
 
+
+// --- the five-step thief loop -------------------------------------------
+{
+  const { r, t } = fresh()
+  const world = await import('../shared/world.js')
+  const paint = world.PAINTINGS[0]
+  t.x = paint.pos[0]; t.z = paint.pos[2] + 1.2
+  let res = act(r, 't1', { kind: 'cut' })
+  ok('you cannot cut without a forgery', !!res.error, res.error)
+  t.forgeries[paint.id] = 71
+  res = act(r, 't1', { kind: 'cut' })
+  ok('cutting takes the original as a roll', !res.error && t.carrying === paint.id, JSON.stringify(res))
+  ok('the frame is left empty', r.paintings.get(paint.id).state === 'cut')
+  ok('cutting is a tell', Date.now() - t.exposedAt < 500)
+  res = act(r, 't1', { kind: 'tape' })
+  ok('taping hangs the forgery', !res.error && r.paintings.get(paint.id).state === 'fake',
+    `${JSON.stringify(res)} state ${r.paintings.get(paint.id).state}`)
+  ok('the forgery quality is recorded', r.paintings.get(paint.id).fakeQuality === 71)
+  res = act(r, 't1', { kind: 'throw' })
+  ok('you cannot bank from across the building', !!res.error, res.error)
+  t.x = 0; t.z = 11.8
+  res = act(r, 't1', { kind: 'throw' })
+  ok('throwing the roll into the van banks it', !res.error && t.carrying === null, JSON.stringify(res))
+  ok('and the score moves', r.scores.thieves === paint.value, `${r.scores.thieves} vs ${paint.value}`)
+}
+
+
+// --- grab, carry, cell --------------------------------------------------
+{
+  const { r, t, c } = fresh()
+  const world = await import('../shared/world.js')
+  t.exposedAt = Date.now()
+  let res = act(r, 'c1', { kind: 'arrest', target: 't1' })
+  ok('an arrest puts the thief over your shoulder', !res.error && c.carryingPlayer === 't1', JSON.stringify(res))
+  ok('and the thief knows they are carried', t.carriedBy === 'c1')
+  tick(r, 2)
+  ok('the carried thief moves with the guard', Math.abs(t.x - c.x) < 0.01 && Math.abs(t.z - c.z) < 0.01)
+  res = act(r, 'c1', { kind: 'lockup' })
+  ok('you cannot lock someone up away from the cell', !!res.error, res.error)
+  c.x = world.CELL.x; c.z = world.CELL.z
+  tick(r, 1)
+  res = act(r, 'c1', { kind: 'lockup' })
+  ok('at the cell they are locked up', !res.error && c.carryingPlayer === null, JSON.stringify(res))
+  ok('and it counts as a good arrest', c.stats.arrests === 1)
+}
+
+// --- a charge frees someone the guard is carrying -----------------------
+{
+  const { r, t, c } = fresh()
+  r.addPlayer('t2', 'Bea'); r.setTeam('t2', 'thief')
+  const t2 = r.players.get('t2')
+  t2.x = t.x; t2.z = t.z
+  t.exposedAt = Date.now()
+  act(r, 'c1', { kind: 'arrest', target: 't1' })
+  tick(r, 1)
+  const res = act(r, 't2', { kind: 'charge' })
+  ok('charging frees a carried teammate', !res.error && t.detained === 0 && c.carryingPlayer === null,
+    JSON.stringify(res))
+}
+
 console.log(`\n${pass} passed, ${fail} failed (rules)`)
 process.exit(fail ? 1 : 0)

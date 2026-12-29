@@ -1,4 +1,4 @@
-export type TargetKind = 'photo' | 'swap' | 'forge' | 'inspect' | 'restore' | 'arrest'
+export type TargetKind = 'photo' | 'cut' | 'tape' | 'forge' | 'throw' | 'arrest' | 'lockup' | 'charge'
 
 export interface Target {
   kind: TargetKind

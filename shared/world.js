@@ -142,6 +142,8 @@ export const SPAWNS = {
 // The way out is the entrance the thieves came in by, at the south doorway.
 // It must NOT overlap the south wall paintings, or a swap would bank instantly.
 export const ESCAPE = { x: 0, z: 11.8, r: 2.4 }
+// the holding cell at the north end: a guard carries a suspect here to lock them up
+export const CELL = { x: 0, z: -24.5, r: 3.4 }
 
 export const GALLERY_OF = (x, z) => {
   if (z < -9 && Math.abs(x) < 9) return 'north'

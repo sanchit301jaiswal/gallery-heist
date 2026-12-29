@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 // @ts-ignore
-import { PAINTINGS, BENCHES, WALK_SPEED, RUN_SPEED, moveTo, segmentBlock, clearanceAt } from '../../shared/world.js'
+import { PAINTINGS, BENCHES, ESCAPE, CELL, WALK_SPEED, RUN_SPEED, moveTo, segmentBlock, clearanceAt } from '../../shared/world.js'
 import { Museum } from './Museum'
 import { Character, type Motion } from './characters'
 import { envTexture } from './textures'
@@ -312,12 +312,20 @@ function pickTarget(p: PlayerView, snap: Snapshot): Target | null {
   const dTo = (o: any) => Math.hypot(o.pos[0] - x, flatZ(o.pos) - z)
 
   if (p.team === 'thief') {
+    const atVan = Math.hypot(x - ESCAPE.x, z - ESCAPE.z) < ESCAPE.r + 1.0
+    if (p.carrying && atVan) {
+      return { kind: 'throw', label: 'Throw the roll into the van', hint: 'press E' }
+    }
     const paint = nearest(PAINTINGS as any[], x, z, 3.1)
     const bench = nearest(BENCHES as any[], x, z, 3.3)
-    const canForge = !!bench && !p.carrying && priv.photos.some(id => !priv.forgeries[id])
-    // whichever is closer wins, so a table next to a painting is still usable
+    const canForge = !!bench && !p.carrying && priv.photos.some(id => priv.forgeries[id] === undefined)
     if (canForge && (!paint || dTo(bench) <= dTo(paint))) {
       return { kind: 'forge', label: 'Forge at the table', hint: 'press E' }
+    }
+    const mate = snap.players.find(o =>
+      o.team === 'thief' && o.id !== p.id && o.detained > 0 && Math.hypot(o.x - x, o.z - z) < 3.2)
+    if (mate) {
+      return { kind: 'charge', targetId: mate.id, label: `Charge the guard, free ${mate.name}`, hint: 'press E' }
     }
     if (paint) {
       const st = snap.paintings.find(s => s.id === (paint as any).id)
@@ -325,14 +333,24 @@ function pickTarget(p: PlayerView, snap: Snapshot): Target | null {
         if (!priv.photos.includes(st.id)) {
           return { kind: 'photo', id: st.id, label: 'Photograph the painting', hint: 'hold E' }
         }
-        if (priv.forgeries[st.id] && !p.carrying) {
-          return { kind: 'swap', id: st.id, label: 'Hang your forgery', hint: 'hold E' }
+        if (priv.forgeries[st.id] !== undefined && !p.carrying) {
+          return { kind: 'cut', id: st.id, label: 'Cut the canvas out', hint: 'hold E' }
         }
+      }
+      if (st && st.state === 'cut' && priv.forgeries[st.id] !== undefined) {
+        return { kind: 'tape', id: st.id, label: 'Tape the forgery in', hint: 'hold E' }
       }
     }
     return null
   }
 
+  if (p.carryingPlayer) {
+    const carried = snap.players.find(o => o.id === p.carryingPlayer)
+    if (carried && Math.hypot(x - CELL.x, z - CELL.z) < CELL.r) {
+      return { kind: 'lockup', label: `Lock ${carried.name} in the cell`, hint: 'press E' }
+    }
+    return null
+  }
   const thief = snap.players
     .filter(o => o.team === 'thief' && o.detained <= 0 && o.id !== p.id)
     .map(o => ({ o, d: Math.hypot(o.x - x, o.z - z) }))
@@ -340,12 +358,6 @@ function pickTarget(p: PlayerView, snap: Snapshot): Target | null {
     .sort((a, b) => a.d - b.d)[0]
   if (thief && thief.o.exposed) {
     return { kind: 'arrest', targetId: thief.o.id, label: `Arrest ${thief.o.name}`, hint: 'press E' }
-  }
-  const paint = nearest(PAINTINGS as any[], x, z, 3.1)
-  if (paint) {
-    const st = snap.paintings.find(s => s.id === (paint as any).id)
-    if (st && st.state === 'fake') return { kind: 'restore', id: st.id, label: 'Rehang the original', hint: 'hold E' }
-    return { kind: 'inspect', id: (paint as any).id, label: 'Inspect the work', hint: 'hold E' }
   }
   return null
 }
@@ -376,6 +388,14 @@ function Interactor({ playerPos }: { playerPos: React.MutableRefObject<{ x: numb
         sfx.click()
         return
       }
+      if (t.kind === 'lockup') { net.sendAction('lockup', {}); sfx.success(); cooldown.current = 0.6; return }
+      if (t.kind === 'charge') { net.sendAction('charge', {}); sfx.alert(); cooldown.current = 0.6; return }
+      if (t.kind === 'throw') {
+        net.sendAction('throw', {})
+        sfx.success()
+        cooldown.current = 0.6
+        return
+      }
       if (t.kind === 'arrest') {
         net.sendAction('arrest', { target: t.targetId })
         cooldown.current = 0.6
@@ -404,9 +424,8 @@ function Interactor({ playerPos }: { playerPos: React.MutableRefObject<{ x: numb
         interaction.progress = 0
         cooldown.current = 0.45
         if (tt2.kind === 'photo') { net.sendAction('photo', {}); sfx.shutter() }
-        else if (tt2.kind === 'swap') { net.sendAction('swap', {}); sfx.pick() }
-        else if (tt2.kind === 'inspect') { net.sendAction('inspect', {}); sfx.click() }
-        else if (tt2.kind === 'restore') { net.sendAction('restore', {}); sfx.success() }
+        else if (tt2.kind === 'cut') { net.sendAction('cut', {}); sfx.pick() }
+        else if (tt2.kind === 'tape') { net.sendAction('tape', {}); sfx.pick() }
       }
     } else {
       interaction.progress = 0

@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 // @ts-ignore - shared plain-JS module used by both client and server
-import { WALLS, ROOMS, PAINTINGS, BENCHES, PEDESTALS, ESCAPE } from '../../shared/world.js'
+import { WALLS, ROOMS, PAINTINGS, BENCHES, PEDESTALS, ESCAPE, CELL } from '../../shared/world.js'
 import {
   marbleTexture, woodTexture, plasterTexture, carpetTexture,
   ceilingTexture, artTexture, plaqueTexture, contactShadowTexture,
@@ -237,6 +237,31 @@ function Atrium({ mats, q }: { mats: ReturnType<typeof useMats>; q: Quality }) {
           <meshStandardMaterial color="#a9976f" roughness={0.35} metalness={0.4} />
         </mesh>
       ))}
+
+      {/* the holding cell: a barred box at the north end */}
+      <group position={[CELL.x, 0, CELL.z]}>
+        <Contact x={0} z={0} size={6.4} opacity={0.4} />
+        <mesh position-y={0.02} receiveShadow>
+          <boxGeometry args={[6.2, 0.04, 6.2]} />
+          <primitive object={mats.marbleLight} attach="material" />
+        </mesh>
+        {[-3, -1.5, 0, 1.5, 3].map((bx, i) => (
+          <mesh key={'b' + i} position={[bx, 1.6, -3]} castShadow>
+            <cylinderGeometry args={[0.06, 0.06, 3.2, 8]} />
+            <primitive object={mats.bronze} attach="material" />
+          </mesh>
+        ))}
+        <mesh position={[0, 3.2, -3]} castShadow>
+          <boxGeometry args={[6.2, 0.18, 0.18]} />
+          <primitive object={mats.bronze} attach="material" />
+        </mesh>
+        {[[-3, -3], [3, -3], [-3, 3], [3, 3]].map(([bx, bz], i) => (
+          <mesh key={'p' + i} position={[bx, 1.6, bz]} castShadow>
+            <cylinderGeometry args={[0.09, 0.09, 3.2, 10]} />
+            <primitive object={mats.bronze} attach="material" />
+          </mesh>
+        ))}
+      </group>
 
       {/* the glass pyramid: the room's centrepiece, lit from inside */}
       <group position={[0, 0, 0]}>

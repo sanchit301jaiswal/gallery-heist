@@ -23,6 +23,8 @@ export interface PlayerView {
   exposed: boolean
   wrongArrests: number
   arrestsLeft: number
+  carryingPlayer: string | null
+  carriedBy: string | null
   carrying: string | null
   detained: number
   photos: number
@@ -35,7 +37,7 @@ export interface PlayerView {
 
 export interface PaintingView {
   id: string
-  state: 'original' | 'fake' | 'stolen'
+  state: 'original' | 'cut' | 'fake' | 'stolen'
   exposed: boolean
   fakeQuality: number
 }
