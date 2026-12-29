@@ -414,6 +414,7 @@ function Arcade({ axis, fixed, from, to, facing, mats }: {
   const radius = step / 2 - 0.12
   const depth = 0.34
   const items: JSX.Element[] = []
+  const recess = useMemo(() => new THREE.MeshStandardMaterial({ color: '#5d3f2c', roughness: 0.95 }), [])
   for (let i = 0; i <= bays; i++) {
     const p = from + i * step
     const pos: [number, number, number] = axis === 'z' ? [fixed + facing * depth * 0.5, 3.2, p] : [p, 3.2, fixed + facing * depth * 0.5]
@@ -433,6 +434,19 @@ function Arcade({ axis, fixed, from, to, facing, mats }: {
   }
   for (let i = 0; i < bays; i++) {
     const mid = from + (i + 0.5) * step
+    // a dark recess behind each bay so the arch reads as an opening, not a decal
+    items.push(
+      <mesh
+        key={'rec' + i}
+        position={axis === 'z'
+          ? [fixed + facing * 0.03, springY - 0.85, mid]
+          : [mid, springY - 0.85, fixed + facing * 0.03]}
+        rotation={axis === 'z' ? [0, facing > 0 ? Math.PI / 2 : -Math.PI / 2, 0] : [0, facing > 0 ? 0 : Math.PI, 0]}
+      >
+        <planeGeometry args={[step - 0.5, 2.4]} />
+        <primitive object={recess} attach="material" />
+      </mesh>
+    )
     const pos: [number, number, number] = axis === 'z' ? [fixed + facing * depth * 0.5, springY, mid] : [mid, springY, fixed + facing * depth * 0.5]
     items.push(
       <mesh
@@ -446,6 +460,16 @@ function Arcade({ axis, fixed, from, to, facing, mats }: {
       </mesh>
     )
   }
+  // string course above the arcade, the band that ties the repetition together
+  const bandPos: [number, number, number] = axis === 'z'
+    ? [fixed + facing * 0.12, 6.15, (from + to) / 2]
+    : [(from + to) / 2, 6.15, fixed + facing * 0.12]
+  items.push(
+    <mesh key="band" position={bandPos} castShadow>
+      <boxGeometry args={axis === 'z' ? [0.26, 0.3, span] : [span, 0.3, 0.26]} />
+      <primitive object={mats.trim} attach="material" />
+    </mesh>
+  )
   return <group>{items}</group>
 }
 
